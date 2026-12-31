@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>THU Learn Studio · 清华网络学堂归档工具</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">THU</div>
+        <div>
+          <div class="brand-title">THU Learn Studio</div>
+          <div class="brand-sub">清华大学网络学堂 · 课程全量归档 SDK &amp; UI</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="sessionBadge" class="pill pill-muted">未连接网络学堂</span>
+        <button id="btnOpenDirTop" class="btn btn-ghost hidden" type="button">打开归档目录</button>
+        <button id="btnLogout" class="btn btn-ghost hidden" type="button">退出会话</button>
+      </div>
+    </header>
+
+    <!-- AUTH VIEW -->
+    <main id="authView" class="auth-stage">
+      <section class="card auth-card">
+        <div class="auth-header">
+          <h1>连接清华大学网络学堂</h1>
+          <p>仅在本地保存加密权限（<code>0600</code>）的会话 Cookie，不存储明文密码。所有下载直接从 <code>learn.tsinghua.edu.cn</code> 写入你的本地目录。</p>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-auth-tab="orca" type="button">从 Orca 浏览器导入</button>
+          <button class="tab" data-auth-tab="cookie" type="button">粘贴 Cookie / cURL</button>
+          <button class="tab" data-auth-tab="cred" type="button">清华账号直连</button>
+        </div>
+
+        <div id="authTab-orca" class="auth-panel">
+          <p class="hint">
+            如果你已在 Orca 内置浏览器中登录 <code>learn.tsinghua.edu.cn</code>，点击下方按钮即可一键复用会话（完美支持二次认证与无密码扫码登录）。
+          </p>
+          <button id="btnLoginOrca" class="btn btn-primary btn-lg" type="button">一键导入 Orca 浏览器会话</button>
+        </div>
+
+        <div id="authTab-cookie" class="auth-panel hidden">
+          <p class="hint">
+            在任意浏览器（Chrome / Safari / Edge / Arc）登录 <code>learn.tsinghua.edu.cn</code> 后，打开开发者工具 → Network → 任意请求右键 <b>Copy as cURL</b> 或复制 <b>Cookie</b> 请求头粘贴到下方：
+          </p>
+          <textarea id="cookieInput" rows="5" placeholder="粘贴 Cookie: ... 或 curl 'https://learn.tsinghua.edu.cn/...' -H 'cookie: ...'"></textarea>
+          <button id="btnLoginCookie" class="btn btn-primary btn-lg" type="button">验证并连接</button>
+        </div>
+
+        <div id="authTab-cred" class="auth-panel hidden">
+          <p class="hint">
+            直连 <code>id.tsinghua.edu.cn</code> 统一身份认证。若账号开启了二次验证或短信校验，系统会提示你改用前两种浏览器导入方式。
+          </p>
+          <div class="field-grid">
+            <label class="field">
+              <span>学号 / 账号</span>
+              <input id="credUser" type="text" autocomplete="username" placeholder="例如 202301xxxx" />
+            </label>
+            <label class="field">
+              <span>密码</span>
+              <input id="credPass" type="password" autocomplete="current-password" placeholder="统一身份认证密码" />
+            </label>
+          </div>
+          <button id="btnLoginCred" class="btn btn-primary btn-lg" type="button">登录网络学堂</button>
+        </div>
+
+        <div id="authError" class="alert alert-error hidden"></div>
+      </section>
+    </main>
+
+    <!-- MAIN WORKSPACE VIEW -->
+    <main id="workspaceView" class="workspace hidden">
+      <!-- LEFT: Semesters & Courses -->
+      <section class="pane pane-courses">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <label class="inline-field">
+              <span>学期</span>
+              <select id="semesterSelect"></select>
+            </label>
+            <input id="courseSearch" class="search-input" type="search" placeholder="筛选课程名、课号或教师..." />
+          </div>
+          <div class="toolbar-right">
+            <button id="btnSelectAll" class="btn btn-ghost btn-sm" type="button">全选</button>
+            <button id="btnClearSel" class="btn btn-ghost btn-sm" type="button">清空</button>
+            <button id="btnRefreshCourses" class="btn btn-ghost btn-sm" type="button">刷新</button>
+          </div>
+        </div>
+
+        <div id="statsRow" class="stats-row"></div>
+        <div id="courseList" class="course-grid"></div>
+      </section>
+
+      <!-- RIGHT: Sync Panel + Live Console + Preview -->
+      <aside class="pane pane-side">
+        <section class="card sync-card">
+          <div class="card-head">
+            <h2>批量增量下载</h2>
+            <span id="selectedCountPill" class="pill pill-purple">已选 0 门</span>
+          </div>
+
+          <label class="field">
+            <span>本地归档目录</span>
+            <div class="input-row">
+              <input id="outputDirInput" type="text" placeholder="~/Downloads/THU-Learn-Archive" />
+              <button id="btnOpenDir" class="btn btn-ghost btn-sm" type="button">打开</button>
+            </div>
+          </label>
+
+          <div class="options-grid">
+            <label class="check-item"><input id="optInfo" type="checkbox" checked /><span>课程信息与简介</span></label>
+            <label class="check-item"><input id="optNotices" type="checkbox" checked /><span>公告 + 二维码/附件</span></label>
+            <label class="check-item"><input id="optFiles" type="checkbox" checked /><span>全部课件原文件</span></label>
+            <label class="check-item"><input id="optHomeworks" type="checkbox" checked /><span>作业说明 + 题目附件</span></label>
+            <label class="check-item"><input id="optSubmitted" type="checkbox" checked /><span>本人已交作业附件</span></label>
+            <label class="check-item"><input id="optDiscussions" type="checkbox" checked /><span>课程讨论区汇总</span></label>
+            <label class="check-item"><input id="optSkipExisting" type="checkbox" checked /><span>增量去重（跳过已下）</span></label>
+            <label class="check-item size-cap">
+              <span>单文件上限(MB)</span>
+              <input id="optMaxSize" type="number" min="0" value="0" title="0 表示不限制" />
+            </label>
+          </div>
+
+          <button id="btnStartSync" class="btn btn-primary btn-lg" type="button">开始同步所选课程</button>
+
+          <div id="progressBox" class="progress-box hidden">
+            <div class="progress-meta">
+              <span id="progressLabel">准备中...</span>
+              <span id="progressPct" class="mono">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progressFill" class="progress-fill"></div>
+            </div>
+            <div id="summaryBanner" class="alert alert-success hidden"></div>
+            <div id="syncLog" class="log-console" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- COURSE INSPECTOR -->
+        <section id="previewCard" class="card preview-card">
+          <div class="card-head">
+            <h2 id="previewTitle">课程内容预览</h2>
+            <span id="previewMeta" class="muted">点击左侧课程“预览”查看实时详情</span>
+          </div>
+          <div id="previewTabs" class="tabs hidden">
+            <button class="tab active" data-preview-tab="homeworks" type="button">作业</button>
+            <button class="tab" data-preview-tab="notices" type="button">公告</button>
+            <button class="tab" data-preview-tab="files" type="button">课件</button>
+            <button class="tab" data-preview-tab="info" type="button">课程信息</button>
+          </div>
+          <div id="previewBody" class="preview-body">
+            <div class="empty-state">选择左侧任意课程点击「预览」，即可免下载直接查看最新作业截止时间、公告与全部课件列表。</div>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

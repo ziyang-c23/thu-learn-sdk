@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thu-learn-sdk"
+version = "0.1.0"
+description = "Tsinghua Web Learning (learn.tsinghua.edu.cn) Python SDK, CLI, and local Web UI for full course archival."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "ChenZiYang" }]
+dependencies = []
+
+[project.scripts]
+thu-learn = "thu_learn_sdk.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"thu_learn_sdk.web" = ["static/*"]
