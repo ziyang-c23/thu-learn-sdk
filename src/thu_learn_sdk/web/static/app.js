@@ -4,11 +4,16 @@
   const state = {
     authenticated: false,
     session: null,
+    yktAuthenticated: false,
+    yktSession: null,
+    source: "learn", // "learn" | "ykt"
     semesters: [],
     currentSemester: "",
     language: "zh",
     courses: [],
+    yktCourses: [],
     selectedIds: new Set(),
+    yktSelectedIds: new Set(),
     previewCourse: null,
     previewData: null,
     previewTab: "homeworks",
@@ -66,6 +71,7 @@
       $("workspaceView").classList.remove("hidden");
       $("btnLogout").classList.remove("hidden");
       $("btnOpenDirTop").classList.remove("hidden");
+      $("btnConnectYkt").classList.remove("hidden");
     } else {
       badge.textContent = "未连接网络学堂";
       badge.className = "pill pill-muted";
@@ -73,12 +79,28 @@
       $("workspaceView").classList.add("hidden");
       $("btnLogout").classList.add("hidden");
       $("btnOpenDirTop").classList.add("hidden");
+      $("btnConnectYkt").classList.add("hidden");
+    }
+    updateYktUI();
+  }
+
+  function updateYktUI() {
+    const yb = $("yktBadge");
+    if (state.yktAuthenticated && state.yktSession) {
+      yb.textContent = `雨课堂：${state.yktSession.user_name || "已连接"}`;
+      yb.className = "pill pill-ok";
+      $("btnConnectYkt").textContent = "刷新雨课堂";
+    } else {
+      yb.textContent = "雨课堂未连接";
+      yb.className = "pill pill-muted";
+      $("btnConnectYkt").textContent = "导入雨课堂会话";
     }
   }
 
   function updateSelectedPill() {
-    $("selectedCountPill").textContent = `已选 ${state.selectedIds.size} 门`;
-    $("btnStartSync").disabled = state.selectedIds.size === 0;
+    const count = state.source === "ykt" ? state.yktSelectedIds.size : state.selectedIds.size;
+    $("selectedCountPill").textContent = state.source === "ykt" ? `已选 ${count} 班` : `已选 ${count} 门`;
+    $("btnStartSync").disabled = count === 0;
   }
 
   function renderStats(list) {
@@ -94,6 +116,10 @@
   }
 
   function renderCourses() {
+    if (state.source === "ykt") {
+      renderYktCourses();
+      return;
+    }
     const q = $("courseSearch").value.trim().toLowerCase();
     const filtered = state.courses.filter((c) => {
       if (!q) return true;
@@ -161,6 +187,77 @@
     });
 
     updateSelectedPill();
+  }
+
+  function renderYktCourses() {
+    const q = $("courseSearch").value.trim().toLowerCase();
+    const container = $("courseList");
+    if (!state.yktAuthenticated) {
+      $("statsRow").innerHTML = "";
+      container.innerHTML = `<div class="empty-state">尚未连接荷塘雨课堂。请先在 Orca 浏览器登录 <code>pro.yuketang.cn</code>，然后点击右上角「导入雨课堂会话」。</div>`;
+      updateSelectedPill();
+      return;
+    }
+    const filtered = state.yktCourses.filter((c) => {
+      if (!q) return true;
+      return (
+        (c.course_name || "").toLowerCase().includes(q) ||
+        (c.classroom_name || "").toLowerCase().includes(q) ||
+        (c.teacher_name || "").toLowerCase().includes(q) ||
+        (c.classroom_id || "").toLowerCase().includes(q)
+      );
+    });
+    $("statsRow").innerHTML = `
+      <div class="stat-tile"><div class="stat-val">${state.yktCourses.length}</div><div class="stat-lbl">荷塘雨课堂班级</div></div>
+      <div class="stat-tile"><div class="stat-val">${state.yktSelectedIds.size}</div><div class="stat-lbl">已选同步班级</div></div>
+    `;
+    if (!filtered.length) {
+      container.innerHTML = `<div class="empty-state">当前条件下没有匹配的雨课堂班级。</div>`;
+      updateSelectedPill();
+      return;
+    }
+    container.innerHTML = filtered
+      .map((c) => {
+        const checked = state.yktSelectedIds.has(c.classroom_id);
+        return `
+          <article class="course-card ${checked ? "selected" : ""}" data-ykt-id="${escapeHtml(c.classroom_id)}">
+            <div class="course-top">
+              <input type="checkbox" class="ykt-cb" data-id="${escapeHtml(c.classroom_id)}" ${checked ? "checked" : ""} />
+              <div>
+                <div class="course-name">${escapeHtml(c.course_name)}</div>
+                <div class="course-code">${escapeHtml(c.classroom_name || c.classroom_id)} · ${escapeHtml(c.teacher_name || "未知教师")}</div>
+              </div>
+            </div>
+            <div class="course-badges">
+              <span class="pill pill-purple">雨课堂 ID ${escapeHtml(c.classroom_id)}</span>
+              ${c.semester_id ? `<span class="pill pill-muted">${escapeHtml(c.semester_id)}</span>` : ""}
+              <span class="pill pill-muted">人数 ${c.student_count || 0}</span>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+    container.querySelectorAll(".ykt-cb").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const id = cb.dataset.id;
+        if (cb.checked) state.yktSelectedIds.add(id);
+        else state.yktSelectedIds.delete(id);
+        cb.closest(".course-card").classList.toggle("selected", cb.checked);
+        updateSelectedPill();
+      });
+    });
+    updateSelectedPill();
+  }
+
+  async function loadYktCourses() {
+    if (!state.yktAuthenticated) {
+      renderYktCourses();
+      return;
+    }
+    $("courseList").innerHTML = `<div class="empty-state">正在加载荷塘雨课堂班级列表...</div>`;
+    const data = await api("/api/ykt/courses");
+    state.yktCourses = data.courses || [];
+    renderYktCourses();
   }
 
   async function loadSemestersAndCourses() {
@@ -300,7 +397,8 @@
   }
 
   async function startSync() {
-    if (!state.selectedIds.size) return;
+    const isYkt = state.source === "ykt";
+    if (isYkt ? !state.yktSelectedIds.size : !state.selectedIds.size) return;
     if (state.activeEventSource) {
       state.activeEventSource.close();
       state.activeEventSource = null;
@@ -315,22 +413,38 @@
     $("btnStartSync").disabled = true;
 
     try {
-      const payload = {
-        semester_id: state.currentSemester,
-        course_ids: Array.from(state.selectedIds),
-        output_dir: $("outputDirInput").value.trim(),
-        include_info: $("optInfo").checked,
-        include_notices: $("optNotices").checked,
-        include_files: $("optFiles").checked,
-        include_homeworks: $("optHomeworks").checked,
-        include_submitted_files: $("optSubmitted").checked,
-        include_discussions: $("optDiscussions").checked,
-        skip_existing: $("optSkipExisting").checked,
-        flat_output: $("optFlatOutput").checked,
-        language: $("optLanguage").value,
-        max_file_size_mb: Number($("optMaxSize").value || 0),
-      };
-      const { job_id } = await api("/api/sync", { method: "POST", body: JSON.stringify(payload) });
+      let job_id;
+      if (isYkt) {
+        const payload = {
+          classroom_ids: Array.from(state.yktSelectedIds),
+          output_dir: $("outputDirInput").value.trim(),
+          download_videos: $("optYktVideos").checked,
+          skip_existing: $("optSkipExisting").checked,
+          flat_output: $("optFlatOutput").checked,
+          language: $("optLanguage").value,
+          max_file_size_mb: Number($("optMaxSize").value || 0),
+        };
+        ({ job_id } = await api("/api/ykt/sync", { method: "POST", body: JSON.stringify(payload) }));
+      } else {
+        const payload = {
+          semester_id: state.currentSemester,
+          course_ids: Array.from(state.selectedIds),
+          output_dir: $("outputDirInput").value.trim(),
+          include_info: $("optInfo").checked,
+          include_notices: $("optNotices").checked,
+          include_files: $("optFiles").checked,
+          include_homeworks: $("optHomeworks").checked,
+          include_submitted_files: $("optSubmitted").checked,
+          include_discussions: $("optDiscussions").checked,
+          include_yuketang: $("optYuketang").checked,
+          yuketang_download_videos: $("optYktVideos").checked,
+          skip_existing: $("optSkipExisting").checked,
+          flat_output: $("optFlatOutput").checked,
+          language: $("optLanguage").value,
+          max_file_size_mb: Number($("optMaxSize").value || 0),
+        };
+        ({ job_id } = await api("/api/sync", { method: "POST", body: JSON.stringify(payload) }));
+      }
 
       const es = new EventSource(`/api/sync/${encodeURIComponent(job_id)}/events`);
       state.activeEventSource = es;
@@ -350,7 +464,12 @@
             $("progressPct").textContent = "100%";
             $("progressLabel").textContent = "全部同步完成";
             const banner = $("summaryBanner");
-            banner.textContent = `完成！同步 ${s.courses_synced || 0} 门课 · 新增课件 ${s.files_downloaded || 0} 份（跳过 ${s.files_skipped || 0} 份）· 公告 ${s.notices_saved || 0} 条 · 作业 ${s.homeworks_saved || 0} 次 · 附件/图片 ${s.attachments_downloaded || 0} 份（共 ${formatBytes(s.bytes_downloaded || 0)}）`;
+            if (isYkt) {
+              banner.textContent = `雨课堂同步完成！${s.classrooms_synced || 0} 个班级 · ${s.lessons_synced || 0} 节课堂 · 合成 ${s.pdfs_created || 0} 份 PDF · 视频 ${s.videos_downloaded || 0} 份（共 ${formatBytes(s.bytes_downloaded || 0)}）`;
+            } else {
+              const yktNote = s.yuketang_pdfs_created || s.yuketang_lessons_synced ? ` · 雨课堂 ${s.yuketang_lessons_synced || 0} 堂 / ${s.yuketang_pdfs_created || 0} PDF` : "";
+              banner.textContent = `完成！同步 ${s.courses_synced || 0} 门课 · 新增课件 ${s.files_downloaded || 0} 份（跳过 ${s.files_skipped || 0} 份）· 公告 ${s.notices_saved || 0} 条 · 作业 ${s.homeworks_saved || 0} 次${yktNote}（共 ${formatBytes(s.bytes_downloaded || 0)}）`;
+            }
             banner.classList.remove("hidden");
           }
           return;
@@ -482,15 +601,54 @@
       }
     });
     $("courseSearch").addEventListener("input", renderCourses);
+    // Platform tabs (Web Learning vs Rain Classroom)
+    document.querySelectorAll("[data-source-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.source = btn.dataset.sourceTab;
+        document.querySelectorAll("[data-source-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        $("semesterWrap").classList.toggle("hidden", state.source === "ykt");
+        if (state.source === "ykt") loadYktCourses();
+        else renderCourses();
+      });
+    });
+
+    $("btnConnectYkt").addEventListener("click", async () => {
+      $("btnConnectYkt").disabled = true;
+      try {
+        const res = await api("/api/ykt/login/orca", { method: "POST", body: "{}" });
+        state.yktAuthenticated = true;
+        state.yktSession = res.session;
+        updateYktUI();
+        if (state.source === "ykt") await loadYktCourses();
+      } catch (err) {
+        alert(`荷塘雨课堂会话导入失败：${err.message}`);
+      } finally {
+        $("btnConnectYkt").disabled = false;
+      }
+    });
+
     $("btnSelectAll").addEventListener("click", () => {
-      state.courses.forEach((c) => state.selectedIds.add(c.id));
-      renderCourses();
+      if (state.source === "ykt") {
+        state.yktCourses.forEach((c) => state.yktSelectedIds.add(c.classroom_id));
+        renderYktCourses();
+      } else {
+        state.courses.forEach((c) => state.selectedIds.add(c.id));
+        renderCourses();
+      }
     });
     $("btnClearSel").addEventListener("click", () => {
-      state.selectedIds.clear();
-      renderCourses();
+      if (state.source === "ykt") {
+        state.yktSelectedIds.clear();
+        renderYktCourses();
+      } else {
+        state.selectedIds.clear();
+        renderCourses();
+      }
     });
-    $("btnRefreshCourses").addEventListener("click", () => loadCourses(state.currentSemester));
+    $("btnRefreshCourses").addEventListener("click", () => {
+      if (state.source === "ykt") loadYktCourses();
+      else loadCourses(state.currentSemester);
+    });
     $("btnStartSync").addEventListener("click", startSync);
     $("btnOpenDir").addEventListener("click", openOutputDir);
     $("btnOpenDirTop").addEventListener("click", openOutputDir);
@@ -507,6 +665,10 @@
       if (state.authenticated) {
         await loadSemestersAndCourses();
       }
+      const yktData = await api("/api/ykt/session").catch(() => ({ authenticated: false }));
+      state.yktAuthenticated = Boolean(yktData.authenticated);
+      state.yktSession = yktData.session || null;
+      updateYktUI();
     } catch (err) {
       setAuthError(err.message);
     }

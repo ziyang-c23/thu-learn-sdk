@@ -26,9 +26,22 @@ from thu_learn_sdk.html_utils import (
     parse_homework_detail_html,
     sanitize_filename,
 )
-from thu_learn_sdk.models import Course, CourseFile, CourseInfo, SyncOptions
+from thu_learn_sdk.models import (
+    Course,
+    CourseFile,
+    CourseInfo,
+    SyncOptions,
+    YuketangActivity,
+    YuketangCourse,
+    YuketangLessonDetail,
+    YuketangPresentation,
+    YuketangSlide,
+    YuketangSyncOptions,
+)
+from thu_learn_sdk.pdf_utils import jpegs_to_pdf
 from thu_learn_sdk.syncer import CourseSyncer
 from thu_learn_sdk.web.server import create_server
+from thu_learn_sdk.yuketang import YuketangClient, YuketangSyncer, semester_to_ykt_term
 
 
 class TestHtmlAndAuthUtils(unittest.TestCase):
@@ -391,6 +404,134 @@ class TestDownloadAndSyncer(unittest.TestCase):
             # Remote language switched to en during sync, then restored back to zh
             self.assertEqual(client.lang_calls, [("en", True), ("zh", True)])
             self.assertEqual(summary.files_downloaded, 1)
+
+
+class TestYuketangAndPdf(unittest.TestCase):
+    @staticmethod
+    def _minimal_jpeg_bytes() -> bytes:
+        # Minimal valid JPEG header containing SOF0 (width=16, height=9, 3 components) + EOI
+        return (
+            b"\xff\xd8"
+            b"\xff\xc0\x00\x11\x08\x00\x09\x00\x10\x03\x01\x11\x00\x02\x11\x01\x03\x11\x01"
+            b"\xff\xd9"
+        )
+
+    def test_jpegs_to_pdf_compiler(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p1 = Path(tmp) / "001.jpg"
+            p2 = Path(tmp) / "002.jpg"
+            p1.write_bytes(self._minimal_jpeg_bytes())
+            p2.write_bytes(self._minimal_jpeg_bytes())
+            out_pdf = Path(tmp) / "deck.pdf"
+            res = jpegs_to_pdf([p1, p2], out_pdf)
+            self.assertEqual(res, out_pdf)
+            raw = out_pdf.read_bytes()
+            self.assertTrue(raw.startswith(b"%PDF-1.4"))
+            self.assertIn(b"/Count 2", raw)
+            self.assertIn(b"/DCTDecode", raw)
+            self.assertTrue(raw.endswith(b"%%EOF\n"))
+
+    def test_yuketang_classroom_matching(self) -> None:
+        self.assertEqual(semester_to_ykt_term("2026-2027-1"), 202601)
+        learn_course = Course(
+            id="2026-2027-1152225619",
+            name="经济学通论",
+            english_name="A General Introduction to Economics",
+            course_number="10510273",
+            course_index="90",
+            teacher_name="李稻葵",
+            semester_id="2026-2027-1",
+        )
+        candidates = [
+            YuketangCourse(
+                classroom_id="1001",
+                course_id="c1",
+                course_name="机器学习",
+                classroom_name="2025秋-机器学习-0",
+                teacher_name="龙明盛",
+                term=202501,
+            ),
+            YuketangCourse(
+                classroom_id="3204824",
+                course_id="1362357",
+                course_name="经济学通论",
+                classroom_name="2026秋-经济学通论-90",
+                teacher_name="李稻葵",
+                term=202601,
+            ),
+        ]
+        matched = YuketangClient.match_classroom(learn_course, candidates)
+        self.assertIsNotNone(matched)
+        assert matched is not None
+        self.assertEqual(matched.classroom_id, "3204824")
+
+    def test_yuketang_syncer_builds_complete_tree_and_pdf(self) -> None:
+        jpeg = self._minimal_jpeg_bytes()
+
+        class FakeYktClient:
+            def get_activities(self, classroom_id: str, actype: int = -1, uv_id: int = 2598) -> list[YuketangActivity]:
+                return [
+                    YuketangActivity(
+                        id="a1",
+                        activity_type=14,
+                        courseware_id="L1",
+                        title="Lecture 1",
+                        create_time_ms=1766387883000,
+                        attend_status=True,
+                        is_finished=True,
+                    )
+                ]
+
+            def get_lesson_detail(self, lesson_id: str, classroom_id: str, uv_id: int = 2598) -> YuketangLessonDetail:
+                return YuketangLessonDetail(
+                    lesson_id=lesson_id,
+                    title="Lecture 1",
+                    teacher_name="Prof. Demo",
+                    presentations=[
+                        YuketangPresentation(
+                            id="P1",
+                            title="Lec1 Slides",
+                            slides_count=1,
+                            slides=[YuketangSlide(index=1, image_url="https://example.invalid/s1.jpg", slide_id="s1")],
+                        )
+                    ],
+                )
+
+            def get_chapters(self, classroom_id: str, uv_id: int = 2598) -> list:
+                return []
+
+            def download_file(self, url: str, dest_dir: Path, filename: str) -> tuple[Path, int]:
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                p = dest_dir / filename
+                p.write_bytes(jpeg)
+                return p, len(jpeg)
+
+        yc = YuketangCourse(
+            classroom_id="3161026",
+            course_id="1363105",
+            course_name="机器学习",
+            classroom_name="2025秋-机器学习-0",
+            teacher_name="Prof. Demo",
+            term=202501,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            syncer = YuketangSyncer(FakeYktClient())  # type: ignore[arg-type]
+            summary = syncer.sync_classrooms(
+                [yc],
+                YuketangSyncOptions(output_dir=tmp, flat_output=True, language="en"),
+            )
+            root = Path(tmp) / "机器学习_3161026"
+            self.assertEqual(summary.classrooms_synced, 1)
+            self.assertEqual(summary.lessons_synced, 1)
+            self.assertEqual(summary.pdfs_created, 1)
+            self.assertTrue((root / "00_Info_and_Activity_Log" / "classroom_info.md").is_file())
+            self.assertTrue((root / "01_Lectures_and_Replays").is_dir())
+            self.assertTrue((root / "02_Courseware_Cards").is_dir())
+            self.assertTrue((root / "03_Online_Chapters" / "chapters_and_videos.md").is_file())
+            self.assertTrue((root / "04_Notices_and_Quizzes" / "notices.md").is_file())
+            pdfs = list((root / "01_Lectures_and_Replays").rglob("*.pdf"))
+            self.assertEqual(len(pdfs), 1)
+            self.assertTrue(pdfs[0].read_bytes().startswith(b"%PDF-1.4"))
 
 
 class TestWebServer(unittest.TestCase):

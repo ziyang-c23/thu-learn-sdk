@@ -193,6 +193,9 @@ class SyncOptions:
     max_file_size_mb: int = 0  # 0 means unlimited
     flat_output: bool = False  # True -> <output_dir>/<course>/ instead of <output_dir>/<semester>/<course>/
     language: str = "zh"  # "zh" | "en" (switches Web Learning language & English folder/doc names)
+    include_yuketang: bool = False  # Also archive matched Tsinghua Rain Classroom (荷塘雨课堂) course content
+    yuketang_download_videos: bool = False  # Download Rain Classroom replay & MOOC videos (can be large)
+    yuketang_keep_slide_images: bool = False  # Keep individual slide JPEGs alongside compiled PDFs
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -223,6 +226,164 @@ class SyncSummary:
     homeworks_saved: int = 0
     attachments_downloaded: int = 0
     discussions_saved: int = 0
+    bytes_downloaded: int = 0
+    yuketang_lessons_synced: int = 0
+    yuketang_pdfs_created: int = 0
+    yuketang_videos_downloaded: int = 0
+    errors: list[str] = field(default_factory=list)
+    course_dirs: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+# ------------------------------------------------------------------
+# Tsinghua Rain Classroom (荷塘雨课堂 / pro.yuketang.cn) models
+# ------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class YuketangCourse:
+    classroom_id: str
+    course_id: str
+    course_name: str
+    classroom_name: str = ""
+    teacher_name: str = ""
+    term: int = 0  # e.g., 202601 -> 2026-2027-1
+    university_id: int = 2598
+    student_count: int = 0
+
+    @property
+    def semester_id(self) -> str:
+        if self.term >= 200000:
+            year = self.term // 100
+            num = self.term % 100
+            return f"{year}-{year + 1}-{num}"
+        return ""
+
+    def to_dict(self) -> dict[str, Any]:
+        d = asdict(self)
+        d["semester_id"] = self.semester_id
+        return d
+
+
+@dataclass(slots=True)
+class YuketangActivity:
+    id: str
+    activity_type: int  # 2=card/slides, 5=quiz/exam, 9=notice, 14=lesson, 15=mooc, 17=video, 19=homework
+    courseware_id: str
+    title: str
+    create_time_ms: int = 0
+    score: str = ""
+    total_score: str = ""
+    problem_count: int = 0
+    deadline_ms: int = 0
+    attend_status: bool = False
+    is_finished: bool = False
+    attachments: list[dict[str, Any]] = field(default_factory=list)
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class YuketangSlide:
+    index: int
+    image_url: str
+    slide_id: str = ""
+    duration_ms: int = 0
+    has_problem: bool = False
+    problem: dict[str, Any] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class YuketangPresentation:
+    id: str
+    title: str
+    slides_count: int = 0
+    total_slides_count: int = 0
+    slides: list[YuketangSlide] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class YuketangReplayStream:
+    id: str
+    url: str
+    duration_ms: int = 0
+    subtitle_url: str = ""
+    source: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class YuketangLessonDetail:
+    lesson_id: str
+    title: str
+    start_time_ms: int = 0
+    end_time_ms: int = 0
+    duration_ms: int = 0
+    teacher_name: str = ""
+    presentations: list[YuketangPresentation] = field(default_factory=list)
+    replays: list[YuketangReplayStream] = field(default_factory=list)
+    memo_content: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class YuketangChapterLeaf:
+    chapter_name: str
+    section_name: str
+    leaf_id: str
+    name: str
+    leaf_type: int = 0  # 0=video, 3=article, 4=discussion, 6=homework
+    is_locked: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class YuketangSyncOptions:
+    output_dir: str
+    include_lessons: bool = True
+    include_cards: bool = True
+    include_chapters: bool = True
+    include_notices_quizzes: bool = True
+    download_videos: bool = False
+    keep_slide_images: bool = False
+    skip_existing: bool = True
+    max_file_size_mb: int = 0
+    flat_output: bool = False
+    language: str = "zh"
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class YuketangSyncSummary:
+    output_dir: str
+    classrooms_synced: int = 0
+    lessons_synced: int = 0
+    cards_synced: int = 0
+    pdfs_created: int = 0
+    slides_downloaded: int = 0
+    videos_downloaded: int = 0
+    videos_skipped: int = 0
+    chapters_saved: int = 0
+    notices_saved: int = 0
+    quizzes_saved: int = 0
     bytes_downloaded: int = 0
     errors: list[str] = field(default_factory=list)
     course_dirs: list[str] = field(default_factory=list)

@@ -17,8 +17,9 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from ..client import LearnAuthError, LearnClient, LearnError
-from ..models import SyncEvent, SyncOptions, SyncSummary
+from ..models import SyncEvent, SyncOptions, SyncSummary, YuketangSyncOptions, YuketangSyncSummary
 from ..syncer import CourseSyncer
+from ..yuketang import YuketangClient, YuketangSyncer
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -39,7 +40,7 @@ class SyncJob:
             for q in list(self.subscribers):
                 q.put(event)
 
-    def finish(self, summary: SyncSummary | None = None, error: str = "") -> None:
+    def finish(self, summary: SyncSummary | YuketangSyncSummary | None = None, error: str = "") -> None:
         with self.lock:
             self.status = "error" if error else "done"
             self.summary = summary.to_dict() if summary else None
@@ -62,6 +63,8 @@ class AppState:
     def __init__(self, default_output_dir: str) -> None:
         self.client = LearnClient()
         self.client.load_saved_session()
+        self.ykt_client = YuketangClient()
+        self.ykt_client.load_saved_session()
         self.default_output_dir = str(Path(default_output_dir).expanduser())
         self.lock = threading.Lock()
         self.jobs: dict[str, SyncJob] = {}
@@ -84,12 +87,42 @@ class AppState:
                 if not selected:
                     job.finish(error="未选择任何课程。")
                     return
-                syncer = CourseSyncer(self.client)
+                syncer = CourseSyncer(self.client, yuketang_client=self.ykt_client)
 
                 def _cb(ev: SyncEvent) -> None:
                     job.publish(ev.to_dict())
 
                 summary = syncer.sync_courses(selected, options, on_event=_cb)
+                job.finish(summary=summary)
+            except Exception as exc:
+                job.finish(error=str(exc))
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return job
+
+    def start_ykt_sync_job(
+        self,
+        classroom_ids: list[str],
+        options: YuketangSyncOptions,
+    ) -> SyncJob:
+        job = SyncJob(id=uuid.uuid4().hex[:12])
+        with self.lock:
+            self.jobs[job.id] = job
+
+        def _worker() -> None:
+            try:
+                all_courses = self.ykt_client.get_courses()
+                id_set = set(classroom_ids)
+                selected = [c for c in all_courses if c.classroom_id in id_set] if id_set else all_courses
+                if not selected:
+                    job.finish(error="未选择任何雨课堂班级。")
+                    return
+                syncer = YuketangSyncer(self.ykt_client)
+
+                def _cb(ev: SyncEvent) -> None:
+                    job.publish(ev.to_dict())
+
+                summary = syncer.sync_classrooms(selected, options, on_event=_cb)
                 job.finish(summary=summary)
             except Exception as exc:
                 job.finish(error=str(exc))
@@ -205,6 +238,19 @@ class LearnRequestHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "courses": [c.to_dict() for c in courses]})
                 return
 
+            if path == "/api/ykt/session":
+                try:
+                    info = state.ykt_client.verify_session()
+                    self._send_json({"ok": True, "authenticated": True, "session": info})
+                except LearnAuthError as exc:
+                    self._send_json({"ok": True, "authenticated": False, "message": str(exc)})
+                return
+
+            if path == "/api/ykt/courses":
+                courses = state.ykt_client.get_courses()
+                self._send_json({"ok": True, "courses": [c.to_dict() for c in courses]})
+                return
+
             if path.startswith("/api/course/") and path.endswith("/preview"):
                 course_id = path.split("/")[3]
                 info = state.client.get_course_info(course_id)
@@ -309,10 +355,45 @@ class LearnRequestHandler(BaseHTTPRequestHandler):
                     max_file_size_mb=int(body.get("max_file_size_mb") or 0),
                     flat_output=bool(body.get("flat_output", False)),
                     language=str(body.get("language") or "zh"),
+                    include_yuketang=bool(body.get("include_yuketang", False)),
+                    yuketang_download_videos=bool(body.get("yuketang_download_videos", False)),
+                    yuketang_keep_slide_images=bool(body.get("yuketang_keep_slide_images", False)),
                 )
                 job = state.start_sync_job(
                     semester_id=body.get("semester_id"),
                     course_ids=list(body.get("course_ids") or []),
+                    options=opts,
+                )
+                self._send_json({"ok": True, "job_id": job.id})
+                return
+
+            if path == "/api/ykt/login/orca":
+                info = state.ykt_client.login_from_orca_browser()
+                self._send_json({"ok": True, "session": info})
+                return
+
+            if path == "/api/ykt/login/cookie":
+                info = state.ykt_client.login_with_cookie_text(str(body.get("raw") or ""))
+                self._send_json({"ok": True, "session": info})
+                return
+
+            if path == "/api/ykt/logout":
+                state.ykt_client.logout()
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/ykt/sync":
+                opts = YuketangSyncOptions(
+                    output_dir=str(body.get("output_dir") or state.default_output_dir),
+                    download_videos=bool(body.get("download_videos", False)),
+                    keep_slide_images=bool(body.get("keep_slide_images", False)),
+                    skip_existing=bool(body.get("skip_existing", True)),
+                    max_file_size_mb=int(body.get("max_file_size_mb") or 0),
+                    flat_output=bool(body.get("flat_output", False)),
+                    language=str(body.get("language") or "zh"),
+                )
+                job = state.start_ykt_sync_job(
+                    classroom_ids=list(body.get("classroom_ids") or []),
                     options=opts,
                 )
                 self._send_json({"ok": True, "job_id": job.id})

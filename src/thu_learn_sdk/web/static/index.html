@@ -18,6 +18,8 @@
       </div>
       <div class="topbar-actions">
         <span id="sessionBadge" class="pill pill-muted">未连接网络学堂</span>
+        <span id="yktBadge" class="pill pill-muted">雨课堂未连接</span>
+        <button id="btnConnectYkt" class="btn btn-ghost btn-sm hidden" type="button">导入雨课堂会话</button>
         <button id="btnOpenDirTop" class="btn btn-ghost hidden" type="button">打开归档目录</button>
         <button id="btnLogout" class="btn btn-ghost hidden" type="button">退出会话</button>
       </div>
@@ -79,7 +81,11 @@
       <section class="pane pane-courses">
         <div class="toolbar">
           <div class="toolbar-left">
-            <label class="inline-field">
+            <div class="tabs" role="tablist">
+              <button class="tab active" data-source-tab="learn" type="button">网络学堂</button>
+              <button class="tab" data-source-tab="ykt" type="button">荷塘雨课堂</button>
+            </div>
+            <label id="semesterWrap" class="inline-field">
               <span>学期</span>
               <select id="semesterSelect"></select>
             </label>
@@ -119,6 +125,8 @@
             <label class="check-item"><input id="optHomeworks" type="checkbox" checked /><span>作业说明 + 题目附件</span></label>
             <label class="check-item"><input id="optSubmitted" type="checkbox" checked /><span>本人已交作业附件</span></label>
             <label class="check-item"><input id="optDiscussions" type="checkbox" checked /><span>课程讨论区汇总</span></label>
+            <label class="check-item"><input id="optYuketang" type="checkbox" /><span>同时同步关联雨课堂</span></label>
+            <label class="check-item"><input id="optYktVideos" type="checkbox" /><span>下载雨课堂回放/慕课视频</span></label>
             <label class="check-item"><input id="optSkipExisting" type="checkbox" checked /><span>增量去重（跳过已下）</span></label>
             <label class="check-item"><input id="optFlatOutput" type="checkbox" /><span>扁平目录（不套学期层）</span></label>
             <label class="check-item size-cap">

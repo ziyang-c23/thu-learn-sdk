@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_SESSION_PATH = Path.home() / ".thu-learn-sdk" / "session.json"
+DEFAULT_YKT_SESSION_PATH = Path.home() / ".thu-learn-sdk" / "yuketang_session.json"
 
 
 @dataclass(slots=True)
@@ -92,8 +93,12 @@ def extract_cookies_from_text(raw: str) -> list[StoredCookie]:
     return cookies
 
 
-def load_cookies_from_orca_browser(orca_bin: str | None = None) -> list[StoredCookie]:
-    """Read learn.tsinghua.edu.cn cookies from an already logged-in Orca browser tab."""
+def load_cookies_from_orca_browser(
+    orca_bin: str | None = None,
+    url_substring: str = "learn.tsinghua.edu.cn",
+    domain_filter: str = "tsinghua.edu.cn",
+) -> list[StoredCookie]:
+    """Read site cookies from an already logged-in Orca browser tab."""
     exe = (
         orca_bin
         or os.environ.get("ORCA_CLI_COMMAND")
@@ -117,11 +122,11 @@ def load_cookies_from_orca_browser(orca_bin: str | None = None) -> list[StoredCo
     tabs = tabs_data.get("result", {}).get("tabs", [])
     target_page = None
     for tab in tabs:
-        if "learn.tsinghua.edu.cn" in (tab.get("url") or ""):
+        if url_substring in (tab.get("url") or ""):
             target_page = tab.get("browserPageId")
             break
     if not target_page:
-        raise RuntimeError("未在 Orca 浏览器中找到已打开的 learn.tsinghua.edu.cn 标签页。")
+        raise RuntimeError(f"未在 Orca 浏览器中找到已打开的 {url_substring} 标签页。")
 
     ck_proc = subprocess.run(
         [exe, "browser", "cookie", "get", "--page", target_page, "--json"],
@@ -144,15 +149,15 @@ def load_cookies_from_orca_browser(orca_bin: str | None = None) -> list[StoredCo
         for c in raw_cookies:
             if not isinstance(c, dict):
                 continue
-            domain = str(c.get("domain") or "learn.tsinghua.edu.cn")
-            if "tsinghua.edu.cn" not in domain:
+            domain = str(c.get("domain") or url_substring)
+            if domain_filter and domain_filter not in domain:
                 continue
             name = str(c.get("name") or "")
             value = str(c.get("value") or "")
             if name:
                 out.append(StoredCookie(name=name, value=value, domain=domain, path=str(c.get("path") or "/")))
     if not out:
-        raise RuntimeError("Orca 浏览器标签页中未读取到有效的 learn.tsinghua.edu.cn Cookie。")
+        raise RuntimeError(f"Orca 浏览器标签页中未读取到有效的 {url_substring} Cookie。")
     return out
 
 

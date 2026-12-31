@@ -20,7 +20,10 @@ from .models import (
     SyncEvent,
     SyncOptions,
     SyncSummary,
+    YuketangCourse,
+    YuketangSyncOptions,
 )
+from .yuketang import YuketangClient, YuketangSyncer
 
 EventCallback = Callable[[SyncEvent], None]
 
@@ -66,6 +69,7 @@ class _Layout:
     dir_hw_answers: str
     dir_discussions: str
     file_discussions_summary: str
+    dir_yuketang: str
     img_suffix: str
 
 
@@ -86,6 +90,7 @@ _LAYOUT_ZH = _Layout(
     dir_hw_answers="答案与批改",
     dir_discussions="03_讨论与答疑",
     file_discussions_summary="讨论汇总.md",
+    dir_yuketang="04_雨课堂",
     img_suffix="图",
 )
 
@@ -106,6 +111,7 @@ _LAYOUT_EN = _Layout(
     dir_hw_answers="answers_and_grading",
     dir_discussions="03_Discussions",
     file_discussions_summary="discussions.md",
+    dir_yuketang="04_Rain_Classroom",
     img_suffix="img",
 )
 
@@ -115,8 +121,13 @@ class CourseSyncer:
 
     MANIFEST_NAME = ".thu_learn_manifest.json"
 
-    def __init__(self, client: LearnClient) -> None:
+    def __init__(
+        self,
+        client: LearnClient,
+        yuketang_client: YuketangClient | None = None,
+    ) -> None:
         self.client = client
+        self.yuketang_client = yuketang_client
 
     @staticmethod
     def _get_layout(lang: str) -> _Layout:
@@ -167,6 +178,29 @@ class CourseSyncer:
                 except Exception:
                     switched_remote = False
 
+        # Prepare Rain Classroom (荷塘雨课堂) course list once if enabled
+        ykt_client: YuketangClient | None = None
+        ykt_courses: list[YuketangCourse] = []
+        ykt_error: str = ""
+        if options.include_yuketang:
+            ykt_client = self.yuketang_client or YuketangClient()
+            try:
+                if self.yuketang_client is None:
+                    ykt_client.load_saved_session()
+                ykt_courses = ykt_client.get_courses()
+            except Exception as exc:
+                ykt_error = str(exc)
+                emit(
+                    SyncEvent(
+                        kind="warn",
+                        message=(
+                            f"Rain Classroom unavailable (skipped): {exc}"
+                            if is_en
+                            else f"荷塘雨课堂未登录或不可用（将跳过雨课堂同步）：{exc}"
+                        ),
+                    )
+                )
+
         total_courses = max(len(courses), 1)
         try:
             for idx, course in enumerate(courses):
@@ -183,6 +217,9 @@ class CourseSyncer:
                         emit=emit,
                         prog_base=course_prog_base,
                         prog_span=course_prog_span,
+                        ykt_client=ykt_client if not ykt_error else None,
+                        ykt_courses=ykt_courses,
+                        ykt_error=ykt_error,
                     )
                     summary.courses_synced += 1
                     summary.course_dirs.append(str(course_dir))
@@ -236,6 +273,9 @@ class CourseSyncer:
         emit: EventCallback,
         prog_base: float,
         prog_span: float,
+        ykt_client: YuketangClient | None = None,
+        ykt_courses: list[YuketangCourse] | None = None,
+        ykt_error: str = "",
     ) -> Path:
         is_en = layout.lang == "en"
         cname = course.display_name(layout.lang)
@@ -370,15 +410,72 @@ class CourseSyncer:
                     course_id=course.id,
                     course_name=cname,
                     message="Fetching discussions..." if is_en else "拉取课程讨论...",
-                    progress=prog_base + prog_span * 0.92,
+                    progress=prog_base + prog_span * 0.88,
                 )
             )
             discussions = self.client.get_discussions(course.id)
             self._save_discussions(course, discussions, course_dir / layout.dir_discussions, layout)
             summary.discussions_saved += len(discussions)
 
-        # 6. Auto-generate README.md & save manifest
-        self._write_course_readme(course, course_info, notices, files, hw_details, discussions, course_dir, layout)
+        # 6. Matched Tsinghua Rain Classroom (荷塘雨课堂) archival
+        matched_ykt: YuketangCourse | None = None
+        if options.include_yuketang:
+            ykt_dir = course_dir / layout.dir_yuketang
+            ykt_dir.mkdir(parents=True, exist_ok=True)
+            if ykt_client is not None:
+                matched_ykt = YuketangClient.match_classroom(course, ykt_courses or [])
+            if ykt_client is not None and matched_ykt is not None:
+                emit(
+                    SyncEvent(
+                        kind="step",
+                        course_id=course.id,
+                        course_name=cname,
+                        message=(
+                            f"Syncing linked Rain Classroom: {matched_ykt.classroom_name} ({matched_ykt.classroom_id})..."
+                            if is_en
+                            else f"同步关联荷塘雨课堂：{matched_ykt.classroom_name}（{matched_ykt.classroom_id}）..."
+                        ),
+                        progress=prog_base + prog_span * 0.93,
+                    )
+                )
+                ykt_opts = YuketangSyncOptions(
+                    output_dir=str(ykt_dir),
+                    download_videos=options.yuketang_download_videos,
+                    keep_slide_images=options.yuketang_keep_slide_images,
+                    skip_existing=options.skip_existing,
+                    max_file_size_mb=options.max_file_size_mb,
+                    flat_output=True,
+                    language=layout.lang,
+                )
+                ykt_sum = YuketangSyncer(ykt_client).sync_classroom_to_dir(
+                    classroom=matched_ykt,
+                    target_dir=ykt_dir,
+                    options=ykt_opts,
+                    emit=emit,
+                    prog_base=prog_base + prog_span * 0.93,
+                    prog_span=prog_span * 0.06,
+                )
+                summary.yuketang_lessons_synced += ykt_sum.lessons_synced
+                summary.yuketang_pdfs_created += ykt_sum.pdfs_created
+                summary.yuketang_videos_downloaded += ykt_sum.videos_downloaded
+                summary.bytes_downloaded += ykt_sum.bytes_downloaded
+                summary.errors.extend(ykt_sum.errors)
+            else:
+                reason = (
+                    (f"Rain Classroom unavailable: {ykt_error}" if ykt_error else "No matching Rain Classroom found for this course.")
+                    if is_en
+                    else (f"荷塘雨课堂未连接：{ykt_error}" if ykt_error else "未在荷塘雨课堂中匹配到对应的班级。")
+                )
+                (ykt_dir / "README.md").write_text(
+                    (f"# {cname} — Rain Classroom\n\n*({reason})*\n" if is_en else f"# {cname} — 荷塘雨课堂\n\n*（{reason}）*\n"),
+                    encoding="utf-8",
+                )
+
+        # 7. Auto-generate README.md & save manifest
+        self._write_course_readme(
+            course, course_info, notices, files, hw_details, discussions, course_dir, layout,
+            include_yuketang=options.include_yuketang, matched_ykt=matched_ykt,
+        )
         manifest["last_synced_at"] = datetime.now().isoformat(timespec="seconds")
         manifest["language"] = layout.lang
         manifest["course"] = course.to_dict()
@@ -963,6 +1060,8 @@ class CourseSyncer:
         discussions: list[Discussion],
         course_dir: Path,
         layout: _Layout,
+        include_yuketang: bool = False,
+        matched_ykt: YuketangCourse | None = None,
     ) -> None:
         cname = course.display_name(layout.lang)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -984,6 +1083,14 @@ class CourseSyncer:
                 f"- `{layout.dir_files}/`: Original courseware files grouped by category",
                 f"- `{layout.dir_homeworks}/`: Assignment details, attachments, submissions, and grading",
                 f"- `{layout.dir_discussions}/`: Course discussion archive",
+                *(
+                    [
+                        f"- `{layout.dir_yuketang}/`: Linked Rain Classroom archive"
+                        + (f" (`{matched_ykt.classroom_name}`, ID `{matched_ykt.classroom_id}`)" if matched_ykt else "")
+                    ]
+                    if include_yuketang
+                    else []
+                ),
                 "",
             ]
             if hw_details:
@@ -1017,6 +1124,14 @@ class CourseSyncer:
                 f"- `{layout.dir_files}/`：按网络学堂分类整理的原始课件文件",
                 f"- `{layout.dir_homeworks}/`：每次作业的题目说明、题目附件、本人提交及批改记录",
                 f"- `{layout.dir_discussions}/`：课程讨论区归档",
+                *(
+                    [
+                        f"- `{layout.dir_yuketang}/`：关联荷塘雨课堂归档"
+                        + (f"（`{matched_ykt.classroom_name}`，班级 ID `{matched_ykt.classroom_id}`）" if matched_ykt else "")
+                    ]
+                    if include_yuketang
+                    else []
+                ),
                 "",
             ]
             if hw_details:

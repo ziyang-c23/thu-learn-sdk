@@ -16,8 +16,18 @@ from .models import (
     SyncEvent,
     SyncOptions,
     SyncSummary,
+    YuketangActivity,
+    YuketangChapterLeaf,
+    YuketangCourse,
+    YuketangLessonDetail,
+    YuketangPresentation,
+    YuketangReplayStream,
+    YuketangSlide,
+    YuketangSyncOptions,
+    YuketangSyncSummary,
 )
 from .syncer import CourseSyncer
+from .yuketang import YuketangClient, YuketangSyncer
 
 __all__ = [
     "Attachment",
@@ -38,7 +48,18 @@ __all__ = [
     "SyncEvent",
     "SyncOptions",
     "SyncSummary",
+    "YuketangActivity",
+    "YuketangChapterLeaf",
+    "YuketangClient",
+    "YuketangCourse",
+    "YuketangLessonDetail",
+    "YuketangPresentation",
+    "YuketangReplayStream",
+    "YuketangSlide",
+    "YuketangSyncOptions",
+    "YuketangSyncSummary",
+    "YuketangSyncer",
     "extract_cookies_from_text",
     "load_cookies_from_orca_browser",
 ]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

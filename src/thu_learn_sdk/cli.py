@@ -10,9 +10,10 @@ import webbrowser
 from pathlib import Path
 
 from .client import LearnAuthError, LearnClient, LearnError
-from .models import SyncEvent, SyncOptions
+from .models import SyncEvent, SyncOptions, YuketangSyncOptions
 from .syncer import CourseSyncer
 from .web.server import create_server
+from .yuketang import YuketangClient, YuketangSyncer
 
 
 def _print_event(ev: SyncEvent) -> None:
@@ -109,12 +110,83 @@ def _cmd_sync(args: argparse.Namespace, client: LearnClient) -> int:
         max_file_size_mb=args.max_size_mb,
         flat_output=args.flat,
         language=args.lang,
+        include_yuketang=args.yuketang,
+        yuketang_download_videos=args.ykt_videos,
+        yuketang_keep_slide_images=args.ykt_keep_images,
     )
     syncer = CourseSyncer(client)
     summary = syncer.sync_courses(courses, opts, on_event=_print_event)
     if args.json:
         print(json.dumps(summary.to_dict(), ensure_ascii=False, indent=2))
     return 0 if not summary.errors else 1
+
+
+def _ensure_ykt_auth(ykt: YuketangClient) -> None:
+    if not ykt.load_saved_session():
+        raise LearnAuthError("尚未登录荷塘雨课堂，请先运行 `thu-learn ykt login --from-orca` 或传入 --cookie。")
+    ykt.verify_session()
+
+
+def _cmd_ykt(args: argparse.Namespace) -> int:
+    ykt = YuketangClient()
+    if args.ykt_command == "login":
+        if args.from_orca:
+            info = ykt.login_from_orca_browser()
+        elif args.cookie:
+            info = ykt.login_with_cookie_text(args.cookie)
+        elif args.cookie_file:
+            raw = Path(args.cookie_file).read_text(encoding="utf-8")
+            info = ykt.login_with_cookie_text(raw)
+        else:
+            raise LearnAuthError("请使用 `--from-orca`、`--cookie` 或 `--cookie-file` 登录荷塘雨课堂。")
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.ykt_command == "courses":
+        _ensure_ykt_auth(ykt)
+        courses = ykt.get_courses()
+        if args.json:
+            print(json.dumps([c.to_dict() for c in courses], ensure_ascii=False, indent=2))
+            return 0
+        for c in courses:
+            sem = c.semester_id or str(c.term or "—")
+            print(f"{c.classroom_id:10s}  [{sem:11s}]  {c.course_name} ({c.classroom_name})  教师:{c.teacher_name}")
+        return 0
+
+    if args.ykt_command == "sync":
+        _ensure_ykt_auth(ykt)
+        courses = ykt.get_courses()
+        if args.course:
+            kws = [k.lower() for k in args.course]
+            courses = [
+                c
+                for c in courses
+                if any(
+                    k in c.course_name.lower()
+                    or k in c.classroom_name.lower()
+                    or k in c.classroom_id.lower()
+                    or k in c.teacher_name.lower()
+                    for k in kws
+                )
+            ]
+        if not courses:
+            print("未匹配到任何雨课堂班级。", file=sys.stderr)
+            return 1
+        opts = YuketangSyncOptions(
+            output_dir=args.output_dir,
+            download_videos=args.videos,
+            keep_slide_images=args.keep_images,
+            skip_existing=not args.force,
+            max_file_size_mb=args.max_size_mb,
+            flat_output=args.flat,
+            language=args.lang,
+        )
+        summary = YuketangSyncer(ykt).sync_classrooms(courses, opts, on_event=_print_event)
+        if args.json:
+            print(json.dumps(summary.to_dict(), ensure_ascii=False, indent=2))
+        return 0 if not summary.errors else 1
+
+    return 2
 
 
 def _cmd_ui(args: argparse.Namespace, client: LearnClient) -> int:
@@ -168,7 +240,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--force", action="store_true", help="忽略增量缓存，强制重新下载")
     p_sync.add_argument("--max-size-mb", type=int, default=0, help="跳过超过指定大小(MB)的单文件，0为不限")
     p_sync.add_argument("--flat", action="store_true", help="直接输出到 <output_dir>/<课程名_课号>/，不嵌套学期子目录")
+    p_sync.add_argument("--yuketang", action="store_true", help="同时匹配并拉取荷塘雨课堂（pro.yuketang.cn）对应课程全部内容")
+    p_sync.add_argument("--ykt-videos", action="store_true", help="下载雨课堂课堂回放视频与慕课视频（需配合 --yuketang）")
+    p_sync.add_argument("--ykt-keep-images", action="store_true", help="保留雨课堂逐页课件原图（默认已合成 PDF）")
     p_sync.add_argument("--json", action="store_true")
+
+    p_ykt = sub.add_parser("ykt", help="荷塘雨课堂（pro.yuketang.cn）独立登录、查课与全量归档")
+    ykt_sub = p_ykt.add_subparsers(dest="ykt_command", required=True)
+
+    p_ykt_login = ykt_sub.add_parser("login", help="登录荷塘雨课堂并保存会话")
+    p_ykt_login.add_argument("--from-orca", action="store_true", help="从已登录的 Orca 浏览器标签页导入 pro.yuketang.cn Cookie")
+    p_ykt_login.add_argument("--cookie", help="粘贴 Cookie 头或 Copy as cURL 文本")
+    p_ykt_login.add_argument("--cookie-file", help="从文本文件读取 Cookie 或 cURL")
+
+    p_ykt_courses = ykt_sub.add_parser("courses", help="列出荷塘雨课堂全部班级")
+    p_ykt_courses.add_argument("--json", action="store_true")
+
+    p_ykt_sync = ykt_sub.add_parser("sync", help="拉取荷塘雨课堂课件(自动合成PDF)、回放、章节、公告与测验")
+    p_ykt_sync.add_argument("-c", "--course", action="append", help="按课程名、班级名、教师或 classroom_id 过滤（可重复）")
+    p_ykt_sync.add_argument("-o", "--output-dir", default=str(Path.home() / "Downloads" / "THU-Yuketang-Archive"))
+    p_ykt_sync.add_argument("--lang", choices=("zh", "en"), default="zh", help="目录与文档语言（zh/en）")
+    p_ykt_sync.add_argument("--flat", action="store_true", help="直接输出到 <output_dir>/<课程名_班级ID>/，不嵌套学期子目录")
+    p_ykt_sync.add_argument("--videos", action="store_true", help="下载课堂回放视频与线上慕课视频")
+    p_ykt_sync.add_argument("--keep-images", action="store_true", help="保留逐页课件 JPEG 原图")
+    p_ykt_sync.add_argument("--force", action="store_true", help="忽略增量缓存，强制重新下载")
+    p_ykt_sync.add_argument("--max-size-mb", type=int, default=0, help="跳过超过指定大小(MB)的单视频，0为不限")
+    p_ykt_sync.add_argument("--json", action="store_true")
 
     p_ui = sub.add_parser("ui", help="启动本地可视化 Web UI")
     p_ui.add_argument("--host", default="127.0.0.1")
@@ -192,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_courses(args, client)
         if args.command == "sync":
             return _cmd_sync(args, client)
+        if args.command == "ykt":
+            return _cmd_ykt(args)
         if args.command == "ui":
             return _cmd_ui(args, client)
         return 2
