@@ -283,6 +283,7 @@ class TestDownloadAndSyncer(unittest.TestCase):
             s1 = syncer.sync_courses([course], SyncOptions(output_dir=str(base1), flat_output=True))
             course_dir1 = base1 / "经济学通论_10510273"
             self.assertTrue(course_dir1.is_dir())
+            self.assertTrue((course_dir1 / "03_讨论与答疑" / "讨论汇总.md").is_file())
             self.assertEqual(s1.files_downloaded, 1)
             self.assertEqual(s1.files_skipped, 0)
 
@@ -379,6 +380,8 @@ class TestDownloadAndSyncer(unittest.TestCase):
             self.assertTrue((course_dir / "00_Course_Info_and_Notices" / "notices_summary.md").is_file())
             self.assertTrue((course_dir / "01_Courseware" / "Courseware" / "Lecture_01.pdf").is_file())
             self.assertTrue((course_dir / "02_Assignments").is_dir())
+            self.assertTrue((course_dir / "03_Discussions" / "discussions.md").is_file())
+            self.assertIn("No discussion posts yet", (course_dir / "03_Discussions" / "discussions.md").read_text(encoding="utf-8"))
             readme = (course_dir / "README.md").read_text(encoding="utf-8")
             self.assertIn("# A General Introduction to Economics (10510273-90)", readme)
             self.assertIn("01_Courseware/", readme)

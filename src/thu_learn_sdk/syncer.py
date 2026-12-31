@@ -362,7 +362,7 @@ class CourseSyncer:
                 emit,
             )
 
-        # 5. Discussions
+        # 5. Discussions (always create directory & summary even when empty)
         if options.include_discussions:
             emit(
                 SyncEvent(
@@ -374,9 +374,8 @@ class CourseSyncer:
                 )
             )
             discussions = self.client.get_discussions(course.id)
-            if discussions:
-                self._save_discussions(course, discussions, course_dir / layout.dir_discussions, layout)
-                summary.discussions_saved += len(discussions)
+            self._save_discussions(course, discussions, course_dir / layout.dir_discussions, layout)
+            summary.discussions_saved += len(discussions)
 
         # 6. Auto-generate README.md & save manifest
         self._write_course_readme(course, course_info, notices, files, hw_details, discussions, course_dir, layout)
@@ -468,6 +467,7 @@ class CourseSyncer:
         per_notice_dir = out_dir / layout.dir_notices
         media_dir = out_dir / layout.dir_notice_media
         per_notice_dir.mkdir(parents=True, exist_ok=True)
+        media_dir.mkdir(parents=True, exist_ok=True)
         dl_records = manifest.setdefault("downloads", {})
 
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -919,20 +919,38 @@ class CourseSyncer:
             lines = [
                 f"# {cname} — Course Discussions ({len(discussions)} total)",
                 "",
-                "| Title | Author | Posted At | Replies / Views | Last Reply |",
-                "|---|---|---|---:|---|",
             ]
+            if not discussions:
+                lines.extend(["*(No discussion posts yet.)*", ""])
+            else:
+                lines.extend(
+                    [
+                        "| Title | Author | Posted At | Replies / Views | Last Reply |",
+                        "|---|---|---|---:|---|",
+                    ]
+                )
+                for d in discussions:
+                    lines.append(
+                        f"| {d.title} | {d.author} | {d.publish_time} | {d.reply_count} / {d.visit_count} | {d.last_reply_time} |"
+                    )
         else:
             lines = [
                 f"# {cname} — 课程讨论列表（共 {len(discussions)} 条）",
                 "",
-                "| 标题 | 发帖人 | 发布时间 | 回复 / 浏览 | 最后回复 |",
-                "|---|---|---|---:|---|",
             ]
-        for d in discussions:
-            lines.append(
-                f"| {d.title} | {d.author} | {d.publish_time} | {d.reply_count} / {d.visit_count} | {d.last_reply_time} |"
-            )
+            if not discussions:
+                lines.extend(["*（当前暂无课程讨论帖）*", ""])
+            else:
+                lines.extend(
+                    [
+                        "| 标题 | 发帖人 | 发布时间 | 回复 / 浏览 | 最后回复 |",
+                        "|---|---|---|---:|---|",
+                    ]
+                )
+                for d in discussions:
+                    lines.append(
+                        f"| {d.title} | {d.author} | {d.publish_time} | {d.reply_count} / {d.visit_count} | {d.last_reply_time} |"
+                    )
         (out_dir / layout.file_discussions_summary).write_text("\n".join(lines), encoding="utf-8")
 
     def _write_course_readme(
@@ -965,7 +983,7 @@ class CourseSyncer:
                 f"- `{layout.dir_info_notices}/`: Course info, notices, embedded images, and attachments",
                 f"- `{layout.dir_files}/`: Original courseware files grouped by category",
                 f"- `{layout.dir_homeworks}/`: Assignment details, attachments, submissions, and grading",
-                f"- `{layout.dir_discussions}/`: Course discussion archive (when available)",
+                f"- `{layout.dir_discussions}/`: Course discussion archive",
                 "",
             ]
             if hw_details:
@@ -998,7 +1016,7 @@ class CourseSyncer:
                 f"- `{layout.dir_info_notices}/`：课程信息、公告全文与内嵌图片/附件",
                 f"- `{layout.dir_files}/`：按网络学堂分类整理的原始课件文件",
                 f"- `{layout.dir_homeworks}/`：每次作业的题目说明、题目附件、本人提交及批改记录",
-                f"- `{layout.dir_discussions}/`：课程讨论区归档（如有帖子）",
+                f"- `{layout.dir_discussions}/`：课程讨论区归档",
                 "",
             ]
             if hw_details:
