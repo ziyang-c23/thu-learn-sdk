@@ -605,52 +605,84 @@ class LearnClient:
         dest_dir: Path,
         preferred_filename: str | None = None,
         progress_cb: Callable[[int, int], None] | None = None,
+        expected_size: int = 0,
+        max_retries: int = 3,
     ) -> tuple[Path, int]:
-        """Stream a file to dest_dir, using Content-Disposition when available. Returns (path, size_bytes)."""
+        """Stream a file to dest_dir with Content-Length verification and retries.
+
+        Uses Content-Disposition when available. Returns (path, size_bytes).
+        """
         dest_dir.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with self._opener.open(req, timeout=max(self.timeout, 120.0)) as resp:
-            ct = (resp.headers.get("Content-Type") or "").lower()
-            cd_name = decode_content_disposition_filename(resp.headers.get("Content-Disposition"))
-            total = int(resp.headers.get("Content-Length") or 0)
-            filename = preferred_filename or cd_name or "downloaded_file"
-            # If server returned an HTML login/error page instead of binary when not expecting HTML
-            if "text/html" in ct and not filename.lower().endswith((".html", ".htm")):
-                snippet = resp.read(512).decode("utf-8", errors="replace")
-                if "登录" in snippet or "错误" in snippet:
-                    raise LearnAuthError(f"下载被重定向至登录或错误页：{url}")
-                raise LearnError(f"下载地址返回了 HTML 页面而非文件：{url}")
+        attempts = max(1, int(max_retries))
+        last_exc: Exception | None = None
 
-            # Append extension from Content-Disposition or Content-Type if missing
-            if "." not in filename:
-                if cd_name and "." in cd_name:
-                    filename = f"{filename}.{cd_name.rsplit('.', 1)[1]}"
-                elif "image/png" in ct:
-                    filename += ".png"
-                elif "image/jpeg" in ct:
-                    filename += ".jpg"
-                elif "application/pdf" in ct:
-                    filename += ".pdf"
+        from .html_utils import sanitize_filename
 
-            from .html_utils import sanitize_filename
-
-            safe_name = sanitize_filename(filename)
-            target = dest_dir / safe_name
-            tmp = target.with_name(f".{target.name}.part")
-            written = 0
+        for attempt in range(1, attempts + 1):
+            tmp: Path | None = None
             try:
-                with tmp.open("wb") as fh:
-                    while True:
-                        chunk = resp.read(65536)
-                        if not chunk:
-                            break
-                        fh.write(chunk)
-                        written += len(chunk)
-                        if progress_cb:
-                            progress_cb(written, total)
-                tmp.replace(target)
-            except Exception:
-                if tmp.exists():
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                with self._opener.open(req, timeout=max(self.timeout, 120.0)) as resp:
+                    ct = (resp.headers.get("Content-Type") or "").lower()
+                    cd_name = decode_content_disposition_filename(resp.headers.get("Content-Disposition"))
+                    content_length = int(resp.headers.get("Content-Length") or 0)
+                    required_size = content_length if content_length > 0 else max(0, int(expected_size))
+                    filename = preferred_filename or cd_name or "downloaded_file"
+                    # If server returned an HTML login/error page instead of binary when not expecting HTML
+                    if "text/html" in ct and not filename.lower().endswith((".html", ".htm")):
+                        snippet = resp.read(512).decode("utf-8", errors="replace")
+                        if "登录" in snippet or "错误" in snippet:
+                            raise LearnAuthError(f"下载被重定向至登录或错误页：{url}")
+                        raise LearnError(f"下载地址返回了 HTML 页面而非文件：{url}")
+
+                    # Append extension from Content-Disposition or Content-Type if missing
+                    if "." not in filename:
+                        if cd_name and "." in cd_name:
+                            filename = f"{filename}.{cd_name.rsplit('.', 1)[1]}"
+                        elif "image/png" in ct:
+                            filename += ".png"
+                        elif "image/jpeg" in ct:
+                            filename += ".jpg"
+                        elif "application/pdf" in ct:
+                            filename += ".pdf"
+
+                    safe_name = sanitize_filename(filename)
+                    target = dest_dir / safe_name
+                    tmp = target.with_name(f".{target.name}.part")
+                    written = 0
+                    with tmp.open("wb") as fh:
+                        while True:
+                            chunk = resp.read(65536)
+                            if not chunk:
+                                break
+                            fh.write(chunk)
+                            written += len(chunk)
+                            if progress_cb:
+                                progress_cb(written, required_size)
+
+                    if required_size > 0 and written != required_size:
+                        raise LearnError(
+                            f"文件下载不完整（已写入 {written} / 预期 {required_size} 字节）：{safe_name}"
+                        )
+                    tmp.replace(target)
+                    return target, written
+            except LearnAuthError:
+                if tmp and tmp.exists():
                     tmp.unlink(missing_ok=True)
                 raise
-            return target, written
+            except urllib.error.HTTPError as exc:
+                if tmp and tmp.exists():
+                    tmp.unlink(missing_ok=True)
+                if 400 <= exc.code < 500:
+                    raise
+                last_exc = exc
+            except Exception as exc:
+                if tmp and tmp.exists():
+                    tmp.unlink(missing_ok=True)
+                last_exc = exc
+
+            if attempt < attempts:
+                time.sleep(min(2 * attempt, 5))
+
+        assert last_exc is not None
+        raise last_exc

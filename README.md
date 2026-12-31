@@ -11,7 +11,7 @@
   1. **一键导入 Orca 浏览器会话**（支持清华二次认证与无密码扫码）
   2. **粘贴 Cookie / Copy as cURL**（适配 Chrome / Safari / Edge / Arc）
   3. **清华统一身份认证直连**（若触发二次验证/验证码会自动提示改用浏览器导入）
-- **增量去重归档**：每门课程维护 `.thu_learn_manifest.json`，重复同步自动跳过未变更的课件与附件，自动解码 Tomcat Latin-1 UTF-8 中文原文件名，原子写入防断电损坏。
+- **增量去重与完整性校验**：每门课程维护基于相对路径的 `.thu_learn_manifest.json`（移动归档目录后仍可命中增量跳过），下载流严格校验 `Content-Length` 并在断流/超时时自动重试，自动解码 Tomcat Latin-1 UTF-8 中文原文件名，原子写入防损坏。
 - **本地可视化 Web UI（THU Learn Studio）**：多学期切换、课程检索与多选、免下载实时预览作业/公告/课件、可勾选同步项、实时 SSE 进度条与日志控制台、一键在 Finder 中打开归档目录。
 
 ---
@@ -47,8 +47,8 @@ thu-learn login --from-orca
 thu-learn semesters
 thu-learn courses
 
-# 3. 增量同步指定课程或整学期全部课程
-thu-learn sync -c 经济学通论 -o ~/Downloads/THU-Learn-Archive
+# 3. 增量同步指定课程或整学期全部课程（--flat 可直接输出到目标目录下，不嵌套学期子目录）
+thu-learn sync -c 经济学通论 -o ~/Downloads --flat
 thu-learn sync -s 2026-2027-1 -o ~/Downloads/THU-Learn-Archive
 ```
 

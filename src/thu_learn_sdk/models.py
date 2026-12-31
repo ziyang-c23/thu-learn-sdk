@@ -186,6 +186,7 @@ class SyncOptions:
     include_submitted_files: bool = True
     skip_existing: bool = True
     max_file_size_mb: int = 0  # 0 means unlimited
+    flat_output: bool = False  # True -> <output_dir>/<course>/ instead of <output_dir>/<semester>/<course>/
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

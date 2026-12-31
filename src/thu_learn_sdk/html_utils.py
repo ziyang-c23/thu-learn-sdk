@@ -296,11 +296,14 @@ def parse_homework_detail_html(page_html: str) -> dict[str, object]:
         else:
             attachments.append(item)
 
+    # Strip HTML comments before matching section boundaries so <!--...--> never leaks
+    clean_html = re.sub(r"<!--.*?-->", "", page_html, flags=re.DOTALL)
+
     # Extract description text between 作业说明 and 作业附件 (or 答案说明)
     desc_html = ""
     m_desc = re.search(
-        r"作业说明\s*</[^>]+>(.*?)(?:作业附件|答案说明|发布对象)",
-        page_html,
+        r">\s*作业说明\s*</[^>]+>(.*?)(?:>\s*作业附件\s*<|>\s*答案说明\s*<|>\s*发布对象\s*<)",
+        clean_html,
         flags=re.IGNORECASE | re.DOTALL,
     )
     if m_desc:
@@ -308,8 +311,8 @@ def parse_homework_detail_html(page_html: str) -> dict[str, object]:
 
     ans_html = ""
     m_ans = re.search(
-        r"答案说明\s*</[^>]+>(.*?)(?:答案附件|发布对象|本人提交)",
-        page_html,
+        r">\s*答案说明\s*</[^>]+>(.*?)(?:>\s*答案附件\s*<|>\s*发布对象\s*<|>\s*本人提交)",
+        clean_html,
         flags=re.IGNORECASE | re.DOTALL,
     )
     if m_ans:

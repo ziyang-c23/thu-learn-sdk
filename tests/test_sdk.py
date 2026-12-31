@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import base64
 import json
+import shutil
 import sys
 import tempfile
 import threading
 import unittest
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from thu_learn_sdk.auth import SessionStore, StoredCookie, extract_cookies_from_text
+from thu_learn_sdk.client import LearnClient, LearnError
 from thu_learn_sdk.html_utils import (
     decode_content_disposition_filename,
     decode_notice_content_html,
@@ -22,6 +25,8 @@ from thu_learn_sdk.html_utils import (
     parse_homework_detail_html,
     sanitize_filename,
 )
+from thu_learn_sdk.models import Course, CourseFile, CourseInfo, SyncOptions
+from thu_learn_sdk.syncer import CourseSyncer
 from thu_learn_sdk.web.server import create_server
 
 
@@ -112,6 +117,142 @@ class TestHtmlAndAuthUtils(unittest.TestCase):
             self.assertEqual(meta["user_name"], "测试")
             store.clear()
             self.assertEqual(store.load()[0], [])
+
+
+class TestDownloadAndSyncer(unittest.TestCase):
+    def test_download_file_content_length_verification_and_retry(self) -> None:
+        payload = b"A" * 2048
+        state = {"hits": 0}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+            def do_GET(self) -> None:
+                state["hits"] += 1
+                if self.path == "/flaky":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Disposition", 'attachment; filename="lecture.pptx"')
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    if state["hits"] == 1:
+                        # Simulate mid-stream server disconnect (truncated body)
+                        self.wfile.write(payload[:256])
+                    else:
+                        self.wfile.write(payload)
+                elif self.path == "/always-truncated":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Disposition", 'attachment; filename="broken.pptx"')
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload[:128])
+
+        srv = HTTPServer(("127.0.0.1", 0), Handler)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            client = LearnClient()
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                # First attempt truncated -> automatic retry succeeds on attempt 2
+                saved, size = client.download_file(
+                    f"http://127.0.0.1:{port}/flaky",
+                    dest_dir=out,
+                    max_retries=2,
+                )
+                self.assertEqual(state["hits"], 2)
+                self.assertEqual(saved.name, "lecture.pptx")
+                self.assertEqual(size, len(payload))
+                self.assertEqual(saved.read_bytes(), payload)
+
+                # Permanently truncated file must fail and leave no corrupt file or .part
+                with self.assertRaises(LearnError):
+                    client.download_file(
+                        f"http://127.0.0.1:{port}/always-truncated",
+                        dest_dir=out,
+                        max_retries=1,
+                    )
+                self.assertFalse((out / "broken.pptx").exists())
+                self.assertFalse((out / ".broken.pptx.part").exists())
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_flat_output_and_portable_manifest_after_move(self) -> None:
+        payload = b"hello course file"
+
+        class FakeClient:
+            def __init__(self) -> None:
+                self.download_calls = 0
+
+            def get_course_info(self, course_id: str) -> CourseInfo:
+                return CourseInfo(course_id=course_id, name="测试课程")
+
+            def get_notices(self, course_id: str) -> list:
+                return []
+
+            def get_files(self, course_id: str) -> list[CourseFile]:
+                return [
+                    CourseFile(
+                        id="f1",
+                        file_id="wjid1",
+                        course_id=course_id,
+                        title="第一讲",
+                        file_type="pdf",
+                        size_bytes=len(payload),
+                        category_title="电子教案",
+                        download_url="https://example.invalid/f1",
+                    )
+                ]
+
+            def get_homeworks(self, course_id: str) -> list:
+                return []
+
+            def get_discussions(self, course_id: str) -> list:
+                return []
+
+            def download_file(
+                self,
+                url: str,
+                dest_dir: Path,
+                preferred_filename: str | None = None,
+                progress_cb: object = None,
+                expected_size: int = 0,
+            ) -> tuple[Path, int]:
+                self.download_calls += 1
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                target = dest_dir / "第一讲.pdf"
+                target.write_bytes(payload)
+                return target, len(payload)
+
+        course = Course(id="c1", name="经济学通论", course_number="10510273", course_index="90", semester_id="2026-2027-1")
+        with tempfile.TemporaryDirectory() as tmp:
+            base1 = Path(tmp) / "dir1"
+            base2 = Path(tmp) / "dir2"
+            client = FakeClient()
+            syncer = CourseSyncer(client)  # type: ignore[arg-type]
+
+            # Sync in flat mode directly under dir1/经济学通论_10510273
+            s1 = syncer.sync_courses([course], SyncOptions(output_dir=str(base1), flat_output=True))
+            course_dir1 = base1 / "经济学通论_10510273"
+            self.assertTrue(course_dir1.is_dir())
+            self.assertEqual(s1.files_downloaded, 1)
+            self.assertEqual(s1.files_skipped, 0)
+
+            # Manifest must store portable relative path
+            manifest = json.loads((course_dir1 / ".thu_learn_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["downloads"]["file:wjid1"]["path"], "01_课件/电子教案/第一讲.pdf")
+
+            # Move the course folder to dir2 and re-sync -> must skip existing without re-downloading
+            base2.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(course_dir1), str(base2 / "经济学通论_10510273"))
+            s2 = syncer.sync_courses([course], SyncOptions(output_dir=str(base2), flat_output=True))
+            self.assertEqual(s2.files_downloaded, 0)
+            self.assertEqual(s2.files_skipped, 1)
+            self.assertEqual(client.download_calls, 1)
 
 
 class TestWebServer(unittest.TestCase):

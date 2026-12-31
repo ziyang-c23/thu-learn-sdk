@@ -321,6 +321,7 @@
         include_submitted_files: $("optSubmitted").checked,
         include_discussions: $("optDiscussions").checked,
         skip_existing: $("optSkipExisting").checked,
+        flat_output: $("optFlatOutput").checked,
         max_file_size_mb: Number($("optMaxSize").value || 0),
       };
       const { job_id } = await api("/api/sync", { method: "POST", body: JSON.stringify(payload) });

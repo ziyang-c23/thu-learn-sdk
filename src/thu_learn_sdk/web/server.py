@@ -305,6 +305,7 @@ class LearnRequestHandler(BaseHTTPRequestHandler):
                     include_submitted_files=bool(body.get("include_submitted_files", True)),
                     skip_existing=bool(body.get("skip_existing", True)),
                     max_file_size_mb=int(body.get("max_file_size_mb") or 0),
+                    flat_output=bool(body.get("flat_output", False)),
                 )
                 job = state.start_sync_job(
                     semester_id=body.get("semester_id"),

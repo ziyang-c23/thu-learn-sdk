@@ -97,9 +97,12 @@ class CourseSyncer:
         prog_base: float,
         prog_span: float,
     ) -> Path:
-        sem_folder = sanitize_filename(course.semester_id or "未分学期")
         course_tag = f"{course.name}_{course.course_number}" if course.course_number else course.name
-        course_dir = base_out / sem_folder / sanitize_filename(course_tag)
+        if options.flat_output:
+            course_dir = base_out / sanitize_filename(course_tag)
+        else:
+            sem_folder = sanitize_filename(course.semester_id or "未分学期")
+            course_dir = base_out / sem_folder / sanitize_filename(course_tag)
         course_dir.mkdir(parents=True, exist_ok=True)
         manifest = self._load_manifest(course_dir)
 
@@ -145,7 +148,7 @@ class CourseSyncer:
                 )
             )
             notices = self.client.get_notices(course.id)
-            self._save_notices(course, notices, course_dir / "00_课程信息与公告", manifest, options, summary, emit)
+            self._save_notices(course, notices, course_dir, course_dir / "00_课程信息与公告", manifest, options, summary, emit)
 
         # 3. Course files
         if options.include_files:
@@ -162,6 +165,7 @@ class CourseSyncer:
             self._save_files(
                 course,
                 files,
+                course_dir,
                 course_dir / "01_课件",
                 manifest,
                 options,
@@ -186,7 +190,7 @@ class CourseSyncer:
             for hw in hws:
                 detail = self.client.get_homework_detail(hw)
                 hw_details.append(detail)
-            self._save_homeworks(course, hw_details, course_dir / "02_作业", manifest, options, summary, emit)
+            self._save_homeworks(course, hw_details, course_dir, course_dir / "02_作业", manifest, options, summary, emit)
 
         # 5. Discussions
         if options.include_discussions:
@@ -249,6 +253,7 @@ class CourseSyncer:
         self,
         course: Course,
         notices: list[Notice],
+        course_dir: Path,
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
@@ -283,6 +288,7 @@ class CourseSyncer:
                 saved_path = self._download_cached(
                     key=key,
                     url=img_url,
+                    course_dir=course_dir,
                     dest_dir=media_dir,
                     preferred_filename=preferred,
                     manifest_downloads=dl_records,
@@ -306,6 +312,7 @@ class CourseSyncer:
                 saved_att = self._download_cached(
                     key=key,
                     url=n.attachment_url,
+                    course_dir=course_dir,
                     dest_dir=media_dir,
                     preferred_filename=f"{stem}_{n.attachment_name}",
                     manifest_downloads=dl_records,
@@ -358,6 +365,7 @@ class CourseSyncer:
         self,
         course: Course,
         files: list[CourseFile],
+        course_dir: Path,
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
@@ -390,11 +398,12 @@ class CourseSyncer:
                 )
                 continue
 
-            # Check incremental skip via manifest
+            # Check incremental skip via manifest (supports portable relative paths & moved folders)
             existing = dl_records.get(key)
             if options.skip_existing and existing:
-                old_path = Path(existing.get("path", ""))
+                old_path = self._resolve_manifest_path(course_dir, str(existing.get("path", "")))
                 if old_path.exists() and (cf.size_bytes == 0 or old_path.stat().st_size == cf.size_bytes):
+                    existing["path"] = self._to_manifest_path(course_dir, old_path)
                     summary.files_skipped += 1
                     emit(
                         SyncEvent(
@@ -441,9 +450,10 @@ class CourseSyncer:
                     dest_dir=cat_dir,
                     preferred_filename=None,  # Prefer exact original filename from Content-Disposition
                     progress_cb=_progress,
+                    expected_size=cf.size_bytes,
                 )
                 dl_records[key] = {
-                    "path": str(saved_path),
+                    "path": self._to_manifest_path(course_dir, saved_path),
                     "size": size_written,
                     "title": cf.title,
                     "upload_time": cf.upload_time,
@@ -471,6 +481,7 @@ class CourseSyncer:
         self,
         course: Course,
         details: list[HomeworkDetail],
+        course_dir: Path,
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
@@ -491,6 +502,7 @@ class CourseSyncer:
                 saved = self._download_cached(
                     key=f"hw_att:{hw.id}:{a_idx}",
                     url=att.url,
+                    course_dir=course_dir,
                     dest_dir=hw_dir / "题目附件",
                     preferred_filename=att.name if att.name != "attachment" else None,
                     manifest_downloads=dl_records,
@@ -510,6 +522,7 @@ class CourseSyncer:
                     saved = self._download_cached(
                         key=f"hw_sub:{hw.id}:{s_idx}",
                         url=att.url,
+                        course_dir=course_dir,
                         dest_dir=hw_dir / "我的提交",
                         preferred_filename=hw.submitted_filename or (att.name if att.name != "attachment" else None),
                         manifest_downloads=dl_records,
@@ -528,6 +541,7 @@ class CourseSyncer:
                 saved = self._download_cached(
                     key=f"hw_ans:{hw.id}:{ans_idx}",
                     url=att.url,
+                    course_dir=course_dir,
                     dest_dir=hw_dir / "答案与批改",
                     preferred_filename=att.name if att.name != "attachment" else None,
                     manifest_downloads=dl_records,
@@ -652,10 +666,35 @@ class CourseSyncer:
     # Helpers
     # ------------------------------------------------------------------
 
+    def _resolve_manifest_path(self, course_dir: Path, stored_path: str) -> Path:
+        if not stored_path:
+            return course_dir / "__missing__"
+        p = Path(stored_path)
+        if not p.is_absolute():
+            return course_dir / p
+        if p.exists():
+            return p
+        # Backward compatibility when a previously archived course directory was moved
+        parts = p.parts
+        for marker in ("00_课程信息与公告", "01_课件", "02_作业", "03_讨论与答疑"):
+            if marker in parts:
+                idx = parts.index(marker)
+                candidate = course_dir.joinpath(*parts[idx:])
+                if candidate.exists():
+                    return candidate
+        return p
+
+    def _to_manifest_path(self, course_dir: Path, saved_path: Path) -> str:
+        try:
+            return saved_path.resolve().relative_to(course_dir.resolve()).as_posix()
+        except ValueError:
+            return str(saved_path)
+
     def _download_cached(
         self,
         key: str,
         url: str,
+        course_dir: Path,
         dest_dir: Path,
         preferred_filename: str | None,
         manifest_downloads: dict,
@@ -668,14 +707,16 @@ class CourseSyncer:
     ) -> Path | None:
         existing = manifest_downloads.get(key)
         if options.skip_existing and existing:
-            p = Path(existing.get("path", ""))
-            if p.exists() and p.stat().st_size > 0:
+            p = self._resolve_manifest_path(course_dir, str(existing.get("path", "")))
+            expected_sz = int(existing.get("size") or 0)
+            if p.exists() and p.stat().st_size > 0 and (expected_sz == 0 or p.stat().st_size == expected_sz):
+                existing["path"] = self._to_manifest_path(course_dir, p)
                 return p
         try:
             saved_path, size_written = self.client.download_file(
                 url, dest_dir=dest_dir, preferred_filename=preferred_filename
             )
-            manifest_downloads[key] = {"path": str(saved_path), "size": size_written}
+            manifest_downloads[key] = {"path": self._to_manifest_path(course_dir, saved_path), "size": size_written}
             summary.bytes_downloaded += size_written
             if is_attachment:
                 summary.attachments_downloaded += 1

@@ -97,6 +97,7 @@ def _cmd_sync(args: argparse.Namespace, client: LearnClient) -> int:
         include_discussions=not args.no_discussions,
         skip_existing=not args.force,
         max_file_size_mb=args.max_size_mb,
+        flat_output=args.flat,
     )
     syncer = CourseSyncer(client)
     summary = syncer.sync_courses(courses, opts, on_event=_print_event)
@@ -152,6 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--no-discussions", action="store_true")
     p_sync.add_argument("--force", action="store_true", help="忽略增量缓存，强制重新下载")
     p_sync.add_argument("--max-size-mb", type=int, default=0, help="跳过超过指定大小(MB)的单文件，0为不限")
+    p_sync.add_argument("--flat", action="store_true", help="直接输出到 <output_dir>/<课程名_课号>/，不嵌套学期子目录")
     p_sync.add_argument("--json", action="store_true")
 
     p_ui = sub.add_parser("ui", help="启动本地可视化 Web UI")
