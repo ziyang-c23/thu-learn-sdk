@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
 from .client import LearnClient
 from .html_utils import sanitize_filename
+from .layout import ALL_SECTION_MARKERS, CourseLayout, ensure_course_skeleton, get_layout
 from .models import (
     Course,
     CourseFile,
@@ -22,6 +22,7 @@ from .models import (
     SyncSummary,
     YuketangCourse,
     YuketangSyncOptions,
+    YuketangSyncSummary,
 )
 from .yuketang import YuketangClient, YuketangSyncer
 
@@ -39,85 +40,9 @@ _EN_CATEGORY_MAP = {
     "未分类": "Uncategorized",
 }
 
-_ALL_SECTION_MARKERS = (
-    "00_课程信息与公告",
-    "01_课件",
-    "02_作业",
-    "03_讨论与答疑",
-    "00_Course_Info_and_Notices",
-    "01_Courseware",
-    "02_Assignments",
-    "03_Discussions",
-)
-
-
-@dataclass(frozen=True)
-class _Layout:
-    lang: str
-    unassigned_semester: str
-    dir_info_notices: str
-    file_course_info: str
-    dir_notices: str
-    dir_notice_media: str
-    file_notices_summary: str
-    dir_files: str
-    default_file_category: str
-    dir_homeworks: str
-    file_hw_detail: str
-    dir_hw_attachments: str
-    dir_hw_submissions: str
-    dir_hw_answers: str
-    dir_discussions: str
-    file_discussions_summary: str
-    dir_yuketang: str
-    img_suffix: str
-
-
-_LAYOUT_ZH = _Layout(
-    lang="zh",
-    unassigned_semester="未分学期",
-    dir_info_notices="00_课程信息与公告",
-    file_course_info="课程信息.md",
-    dir_notices="公告",
-    dir_notice_media="公告附件与图片",
-    file_notices_summary="公告汇总.md",
-    dir_files="01_课件",
-    default_file_category="课件",
-    dir_homeworks="02_作业",
-    file_hw_detail="作业详情.md",
-    dir_hw_attachments="题目附件",
-    dir_hw_submissions="我的提交",
-    dir_hw_answers="答案与批改",
-    dir_discussions="03_讨论与答疑",
-    file_discussions_summary="讨论汇总.md",
-    dir_yuketang="04_雨课堂",
-    img_suffix="图",
-)
-
-_LAYOUT_EN = _Layout(
-    lang="en",
-    unassigned_semester="Unassigned",
-    dir_info_notices="00_Course_Info_and_Notices",
-    file_course_info="course_info.md",
-    dir_notices="notices",
-    dir_notice_media="notice_attachments",
-    file_notices_summary="notices_summary.md",
-    dir_files="01_Courseware",
-    default_file_category="Courseware",
-    dir_homeworks="02_Assignments",
-    file_hw_detail="assignment_details.md",
-    dir_hw_attachments="attachments",
-    dir_hw_submissions="my_submissions",
-    dir_hw_answers="answers_and_grading",
-    dir_discussions="03_Discussions",
-    file_discussions_summary="discussions.md",
-    dir_yuketang="04_Rain_Classroom",
-    img_suffix="img",
-)
-
 
 class CourseSyncer:
-    """Download and organize complete Web Learning course archives with incremental deduplication."""
+    """Download and organize complete Web Learning (+ Rain Classroom) course archives."""
 
     MANIFEST_NAME = ".thu_learn_manifest.json"
 
@@ -130,11 +55,7 @@ class CourseSyncer:
         self.yuketang_client = yuketang_client
 
     @staticmethod
-    def _get_layout(lang: str) -> _Layout:
-        return _LAYOUT_EN if (lang or "").strip().lower().startswith("en") else _LAYOUT_ZH
-
-    @staticmethod
-    def _localize_category(title: str, layout: _Layout) -> str:
+    def _localize_category(title: str, layout: CourseLayout) -> str:
         raw = (title or "").strip()
         if layout.lang == "en":
             mapped = _EN_CATEGORY_MAP.get(raw, raw or layout.default_file_category)
@@ -148,7 +69,7 @@ class CourseSyncer:
         on_event: EventCallback | None = None,
     ) -> SyncSummary:
         emit = on_event or (lambda _ev: None)
-        layout = self._get_layout(options.language)
+        layout = get_layout(options.language)
         is_en = layout.lang == "en"
         base_out = Path(options.output_dir).expanduser().resolve()
         base_out.mkdir(parents=True, exist_ok=True)
@@ -268,7 +189,7 @@ class CourseSyncer:
         course: Course,
         base_out: Path,
         options: SyncOptions,
-        layout: _Layout,
+        layout: CourseLayout,
         summary: SyncSummary,
         emit: EventCallback,
         prog_base: float,
@@ -285,7 +206,7 @@ class CourseSyncer:
         else:
             sem_folder = sanitize_filename(course.semester_id or layout.unassigned_semester)
             course_dir = base_out / sem_folder / sanitize_filename(course_tag)
-        course_dir.mkdir(parents=True, exist_ok=True)
+        ensure_course_skeleton(course_dir, layout)
         manifest = self._load_manifest(course_dir)
 
         emit(
@@ -308,7 +229,7 @@ class CourseSyncer:
         hw_details: list[HomeworkDetail] = []
         discussions: list[Discussion] = []
 
-        # 1. Course info
+        # 1. Course info -> 00_课程信息/网络学堂_课程信息.md
         if options.include_info:
             emit(
                 SyncEvent(
@@ -320,9 +241,9 @@ class CourseSyncer:
                 )
             )
             course_info = self.client.get_course_info(course.id)
-            self._write_course_info(course, course_info, course_dir / layout.dir_info_notices, layout)
+            self._write_course_info(course, course_info, course_dir / layout.dir_info, layout)
 
-        # 2. Notices + embedded images + attachments
+        # 2. Notices -> 01_公告/网络学堂/
         if options.include_notices:
             emit(
                 SyncEvent(
@@ -338,7 +259,7 @@ class CourseSyncer:
                 course,
                 notices,
                 course_dir,
-                course_dir / layout.dir_info_notices,
+                course_dir / layout.dir_notices / layout.src_learn,
                 manifest,
                 options,
                 layout,
@@ -346,7 +267,7 @@ class CourseSyncer:
                 emit,
             )
 
-        # 3. Course files
+        # 3. Course files -> 02_课件与资料/网络学堂/<分类>/
         if options.include_files:
             emit(
                 SyncEvent(
@@ -362,17 +283,17 @@ class CourseSyncer:
                 course,
                 files,
                 course_dir,
-                course_dir / layout.dir_files,
+                course_dir / layout.dir_courseware / layout.src_learn,
                 manifest,
                 options,
                 layout,
                 summary,
                 emit,
                 prog_base + prog_span * 0.35,
-                prog_span * 0.40,
+                prog_span * 0.38,
             )
 
-        # 4. Homeworks + details + attachments
+        # 4. Homeworks -> 03_作业与测验/网络学堂/
         if options.include_homeworks:
             emit(
                 SyncEvent(
@@ -380,7 +301,7 @@ class CourseSyncer:
                     course_id=course.id,
                     course_name=cname,
                     message="Fetching assignments and attachments..." if is_en else "拉取课程作业详情与附件...",
-                    progress=prog_base + prog_span * 0.78,
+                    progress=prog_base + prog_span * 0.76,
                 )
             )
             try:
@@ -394,7 +315,7 @@ class CourseSyncer:
                 course,
                 hw_details,
                 course_dir,
-                course_dir / layout.dir_homeworks,
+                course_dir / layout.dir_assignments / layout.src_learn,
                 manifest,
                 options,
                 layout,
@@ -402,7 +323,7 @@ class CourseSyncer:
                 emit,
             )
 
-        # 5. Discussions (always create directory & summary even when empty)
+        # 5. Discussions -> 05_讨论与答疑/
         if options.include_discussions:
             emit(
                 SyncEvent(
@@ -410,18 +331,17 @@ class CourseSyncer:
                     course_id=course.id,
                     course_name=cname,
                     message="Fetching discussions..." if is_en else "拉取课程讨论...",
-                    progress=prog_base + prog_span * 0.88,
+                    progress=prog_base + prog_span * 0.86,
                 )
             )
             discussions = self.client.get_discussions(course.id)
             self._save_discussions(course, discussions, course_dir / layout.dir_discussions, layout)
             summary.discussions_saved += len(discussions)
 
-        # 6. Matched Tsinghua Rain Classroom (荷塘雨课堂) archival
+        # 6. Matched Tsinghua Rain Classroom -> merged directly into 00~04 under 雨课堂/ (yuketang/)
         matched_ykt: YuketangCourse | None = None
+        ykt_sum: YuketangSyncSummary | None = None
         if options.include_yuketang:
-            ykt_dir = course_dir / layout.dir_yuketang
-            ykt_dir.mkdir(parents=True, exist_ok=True)
             if ykt_client is not None:
                 matched_ykt = YuketangClient.match_classroom(course, ykt_courses or [])
             if ykt_client is not None and matched_ykt is not None:
@@ -435,11 +355,11 @@ class CourseSyncer:
                             if is_en
                             else f"同步关联荷塘雨课堂：{matched_ykt.classroom_name}（{matched_ykt.classroom_id}）..."
                         ),
-                        progress=prog_base + prog_span * 0.93,
+                        progress=prog_base + prog_span * 0.90,
                     )
                 )
                 ykt_opts = YuketangSyncOptions(
-                    output_dir=str(ykt_dir),
+                    output_dir=str(course_dir),
                     download_videos=options.yuketang_download_videos,
                     keep_slide_images=options.yuketang_keep_slide_images,
                     skip_existing=options.skip_existing,
@@ -449,11 +369,12 @@ class CourseSyncer:
                 )
                 ykt_sum = YuketangSyncer(ykt_client).sync_classroom_to_dir(
                     classroom=matched_ykt,
-                    target_dir=ykt_dir,
+                    target_dir=course_dir,
                     options=ykt_opts,
                     emit=emit,
-                    prog_base=prog_base + prog_span * 0.93,
-                    prog_span=prog_span * 0.06,
+                    prog_base=prog_base + prog_span * 0.90,
+                    prog_span=prog_span * 0.09,
+                    write_readme=False,
                 )
                 summary.yuketang_lessons_synced += ykt_sum.lessons_synced
                 summary.yuketang_pdfs_created += ykt_sum.pdfs_created
@@ -466,18 +387,28 @@ class CourseSyncer:
                     if is_en
                     else (f"荷塘雨课堂未连接：{ykt_error}" if ykt_error else "未在荷塘雨课堂中匹配到对应的班级。")
                 )
-                (ykt_dir / "README.md").write_text(
+                (course_dir / layout.dir_info / layout.file_ykt_info).write_text(
                     (f"# {cname} — Rain Classroom\n\n*({reason})*\n" if is_en else f"# {cname} — 荷塘雨课堂\n\n*（{reason}）*\n"),
                     encoding="utf-8",
                 )
 
-        # 7. Auto-generate README.md & save manifest
+        # 7. Auto-generate unified README.md & save manifest
         self._write_course_readme(
-            course, course_info, notices, files, hw_details, discussions, course_dir, layout,
-            include_yuketang=options.include_yuketang, matched_ykt=matched_ykt,
+            course,
+            course_info,
+            notices,
+            files,
+            hw_details,
+            discussions,
+            course_dir,
+            layout,
+            include_yuketang=options.include_yuketang,
+            matched_ykt=matched_ykt,
+            ykt_summary=ykt_sum,
         )
         manifest["last_synced_at"] = datetime.now().isoformat(timespec="seconds")
         manifest["language"] = layout.lang
+        manifest["layout_version"] = 2
         manifest["course"] = course.to_dict()
         self._save_manifest(course_dir, manifest)
 
@@ -487,14 +418,14 @@ class CourseSyncer:
     # Section writers
     # ------------------------------------------------------------------
 
-    def _write_course_info(self, course: Course, info: CourseInfo, out_dir: Path, layout: _Layout) -> None:
+    def _write_course_info(self, course: Course, info: CourseInfo, out_dir: Path, layout: CourseLayout) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cname = course.display_name(layout.lang)
 
         if layout.lang == "en":
             lines = [
-                f"# {cname} — Course Information",
+                f"# {cname} — Course Information (Web Learning)",
                 "",
                 f"> Synced at: {now_str} · Course No.: `{course.course_number}-{course.course_index}`",
                 "",
@@ -518,7 +449,7 @@ class CourseSyncer:
             ]
         else:
             lines = [
-                f"# {cname} — 课程信息",
+                f"# {cname} — 网络学堂课程信息",
                 "",
                 f"> 同步时间：{now_str} · 课号：`{course.course_number}-{course.course_index}`",
                 "",
@@ -544,7 +475,7 @@ class CourseSyncer:
         for heading, val in sections:
             if val:
                 lines.extend([f"## {heading}", "", val, ""])
-        (out_dir / layout.file_course_info).write_text("\n".join(lines), encoding="utf-8")
+        (out_dir / layout.file_learn_info).write_text("\n".join(lines), encoding="utf-8")
 
     def _save_notices(
         self,
@@ -554,15 +485,15 @@ class CourseSyncer:
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
-        layout: _Layout,
+        layout: CourseLayout,
         summary: SyncSummary,
         emit: EventCallback,
     ) -> None:
         is_en = layout.lang == "en"
         cname = course.display_name(layout.lang)
         out_dir.mkdir(parents=True, exist_ok=True)
-        per_notice_dir = out_dir / layout.dir_notices
-        media_dir = out_dir / layout.dir_notice_media
+        per_notice_dir = out_dir / layout.dir_notices_items
+        media_dir = out_dir / layout.dir_notices_media
         per_notice_dir.mkdir(parents=True, exist_ok=True)
         media_dir.mkdir(parents=True, exist_ok=True)
         dl_records = manifest.setdefault("downloads", {})
@@ -570,19 +501,22 @@ class CourseSyncer:
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         combined: list[str] = (
             [
-                f"# {cname} — Course Notices ({len(notices)} total)",
+                f"# {cname} — Web Learning Notices ({len(notices)} total)",
                 "",
                 f"> Synced at: {now_str}",
                 "",
             ]
             if is_en
             else [
-                f"# {cname} — 课程公告汇总（共 {len(notices)} 条）",
+                f"# {cname} — 网络学堂公告汇总（共 {len(notices)} 条）",
                 "",
                 f"> 同步时间：{now_str}",
                 "",
             ]
         )
+
+        if not notices:
+            combined.extend(["*(No notices.)*" if is_en else "*（当前暂无公告）*", ""])
 
         for idx, n in enumerate(notices, 1):
             date_prefix = (n.publish_time or "")[:10] or f"{idx:02d}"
@@ -590,7 +524,6 @@ class CourseSyncer:
             local_md = n.content_markdown
             local_media_links: list[tuple[str, str]] = []
 
-            # Download embedded images and rewrite links to local relative paths
             for img_idx, img_url in enumerate(n.embedded_image_urls, 1):
                 if img_url.startswith("data:"):
                     continue
@@ -612,12 +545,11 @@ class CourseSyncer:
                     is_attachment=True,
                 )
                 if saved_path:
-                    rel_from_notice = f"../{layout.dir_notice_media}/{saved_path.name}"
-                    rel_from_summary = f"{layout.dir_notice_media}/{saved_path.name}"
+                    rel_from_notice = f"../{layout.dir_notices_media}/{saved_path.name}"
+                    rel_from_summary = f"{layout.dir_notices_media}/{saved_path.name}"
                     local_md = local_md.replace(img_url, rel_from_notice)
                     local_media_links.append((saved_path.name, rel_from_summary))
 
-            # Download notice attachment if present
             att_rel_summary = ""
             if n.attachment_url and n.attachment_name:
                 key = f"notice_att:{n.id}"
@@ -637,9 +569,8 @@ class CourseSyncer:
                     is_attachment=True,
                 )
                 if saved_att:
-                    att_rel_summary = f"{layout.dir_notice_media}/{saved_att.name}"
+                    att_rel_summary = f"{layout.dir_notices_media}/{saved_att.name}"
 
-            # Write individual notice markdown
             if is_en:
                 item_lines = [
                     f"# {n.title}",
@@ -666,7 +597,6 @@ class CourseSyncer:
                     item_lines.append(f"- **公告附件**：[{n.attachment_name}](../{att_rel_summary})")
             (per_notice_dir / f"{stem}.md").write_text("\n".join(item_lines), encoding="utf-8")
 
-            # Append to combined markdown
             summary_md = n.content_markdown
             for img_idx, img_url in enumerate(n.embedded_image_urls, 1):
                 if img_idx - 1 < len(local_media_links):
@@ -709,7 +639,7 @@ class CourseSyncer:
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
-        layout: _Layout,
+        layout: CourseLayout,
         summary: SyncSummary,
         emit: EventCallback,
         prog_base: float,
@@ -745,7 +675,6 @@ class CourseSyncer:
                 )
                 continue
 
-            # Check incremental skip via manifest (supports portable relative paths & moved folders)
             existing = dl_records.get(key)
             if options.skip_existing and existing:
                 old_path = self._resolve_manifest_path(course_dir, str(existing.get("path", "")))
@@ -799,7 +728,7 @@ class CourseSyncer:
                 saved_path, size_written = self.client.download_file(
                     cf.download_url,
                     dest_dir=cat_dir,
-                    preferred_filename=None,  # Prefer exact original filename from Content-Disposition
+                    preferred_filename=None,
                     progress_cb=_progress,
                     expected_size=cf.size_bytes,
                 )
@@ -844,7 +773,7 @@ class CourseSyncer:
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
-        layout: _Layout,
+        layout: CourseLayout,
         summary: SyncSummary,
         emit: EventCallback,
     ) -> None:
@@ -1009,14 +938,11 @@ class CourseSyncer:
             (hw_dir / layout.file_hw_detail).write_text("\n".join(lines), encoding="utf-8")
             summary.homeworks_saved += 1
 
-    def _save_discussions(self, course: Course, discussions: list[Discussion], out_dir: Path, layout: _Layout) -> None:
+    def _save_discussions(self, course: Course, discussions: list[Discussion], out_dir: Path, layout: CourseLayout) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         cname = course.display_name(layout.lang)
         if layout.lang == "en":
-            lines = [
-                f"# {cname} — Course Discussions ({len(discussions)} total)",
-                "",
-            ]
+            lines = [f"# {cname} — Course Discussions ({len(discussions)} total)", ""]
             if not discussions:
                 lines.extend(["*(No discussion posts yet.)*", ""])
             else:
@@ -1031,10 +957,7 @@ class CourseSyncer:
                         f"| {d.title} | {d.author} | {d.publish_time} | {d.reply_count} / {d.visit_count} | {d.last_reply_time} |"
                     )
         else:
-            lines = [
-                f"# {cname} — 课程讨论列表（共 {len(discussions)} 条）",
-                "",
-            ]
+            lines = [f"# {cname} — 课程讨论列表（共 {len(discussions)} 条）", ""]
             if not discussions:
                 lines.extend(["*（当前暂无课程讨论帖）*", ""])
             else:
@@ -1059,15 +982,26 @@ class CourseSyncer:
         hw_details: list[HomeworkDetail],
         discussions: list[Discussion],
         course_dir: Path,
-        layout: _Layout,
+        layout: CourseLayout,
         include_yuketang: bool = False,
         matched_ykt: YuketangCourse | None = None,
+        ykt_summary: YuketangSyncSummary | None = None,
     ) -> None:
         cname = course.display_name(layout.lang)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         teacher = course.teacher_name or (info.teacher if info else "—")
 
         if layout.lang == "en":
+            ykt_line = ""
+            if include_yuketang:
+                if matched_ykt and ykt_summary:
+                    ykt_line = (
+                        f"- Rain Classroom: `{matched_ykt.classroom_name}` (ID `{matched_ykt.classroom_id}`) · "
+                        f"{ykt_summary.lessons_synced} lecture(s), {ykt_summary.pdfs_created} PDF(s), "
+                        f"{ykt_summary.videos_downloaded} video(s)"
+                    )
+                else:
+                    ykt_line = "- Rain Classroom: not linked or unavailable"
             lines = [
                 f"# {cname} ({course.course_number}-{course.course_index})",
                 "",
@@ -1075,33 +1009,21 @@ class CourseSyncer:
                 "",
                 f"- Chinese Name: {course.name or '—'}",
                 f"- Schedule & Location: {course.time_location or '—'}",
-                f"- Synced Content: {len(notices)} notice(s) · {len(files)} file(s) · {len(hw_details)} assignment(s) · {len(discussions)} discussion(s)",
+                f"- Web Learning: {len(notices)} notice(s) · {len(files)} file(s) · {len(hw_details)} assignment(s) · {len(discussions)} discussion(s)",
+                *([ykt_line] if ykt_line else []),
                 "",
-                "## Directory Structure",
+                "## Unified Directory Structure",
                 "",
-                f"- `{layout.dir_info_notices}/`: Course info, notices, embedded images, and attachments",
-                f"- `{layout.dir_files}/`: Original courseware files grouped by category",
-                f"- `{layout.dir_homeworks}/`: Assignment details, attachments, submissions, and grading",
+                f"- `{layout.dir_info}/`: Course info (`{layout.file_learn_info}`) & Rain Classroom info/activity log",
+                f"- `{layout.dir_notices}/`: Notices grouped by source (`{layout.src_learn}/`, `{layout.src_ykt}/`)",
+                f"- `{layout.dir_courseware}/`: Slides & materials grouped by source (`{layout.src_learn}/`, `{layout.src_ykt}/`)",
+                f"- `{layout.dir_assignments}/`: Assignments, submissions & quizzes (`{layout.src_learn}/`, `{layout.src_ykt}/`)",
+                f"- `{layout.dir_videos}/`: Lecture replays & MOOC videos (`{layout.src_ykt}/`)",
                 f"- `{layout.dir_discussions}/`: Course discussion archive",
-                *(
-                    [
-                        f"- `{layout.dir_yuketang}/`: Linked Rain Classroom archive"
-                        + (f" (`{matched_ykt.classroom_name}`, ID `{matched_ykt.classroom_id}`)" if matched_ykt else "")
-                    ]
-                    if include_yuketang
-                    else []
-                ),
                 "",
             ]
             if hw_details:
-                lines.extend(
-                    [
-                        "## Assignments Overview",
-                        "",
-                        "| # | Title | Status | Deadline |",
-                        "|---:|---|---|---|",
-                    ]
-                )
+                lines.extend(["## Assignments Overview", "", "| # | Title | Status | Deadline |", "|---:|---|---|---|"])
                 status_map = {"unsubmitted": "Unsubmitted", "submitted": "Submitted", "graded": "Graded"}
                 for idx, d in enumerate(hw_details, 1):
                     hw = d.homework
@@ -1110,39 +1032,37 @@ class CourseSyncer:
                     )
                 lines.append("")
         else:
+            ykt_line = ""
+            if include_yuketang:
+                if matched_ykt and ykt_summary:
+                    ykt_line = (
+                        f"- 荷塘雨课堂：`{matched_ykt.classroom_name}`（ID `{matched_ykt.classroom_id}`）· "
+                        f"{ykt_summary.lessons_synced} 节课堂、{ykt_summary.pdfs_created} 份合成 PDF、"
+                        f"{ykt_summary.videos_downloaded} 份视频"
+                    )
+                else:
+                    ykt_line = "- 荷塘雨课堂：未匹配到班级或未连接"
             lines = [
                 f"# {cname}（{course.course_number}-{course.course_index}）",
                 "",
                 f"> 学期：`{course.semester_id}` · 教师：{teacher} · 同步时间：{now_str}",
                 "",
                 f"- 上课时间地点：{course.time_location or '—'}",
-                f"- 已同步内容：{len(notices)} 条公告 · {len(files)} 份课件 · {len(hw_details)} 次作业 · {len(discussions)} 条讨论",
+                f"- 网络学堂：{len(notices)} 条公告 · {len(files)} 份课件 · {len(hw_details)} 次作业 · {len(discussions)} 条讨论",
+                *([ykt_line] if ykt_line else []),
                 "",
-                "## 目录导航",
+                "## 统一目录导航",
                 "",
-                f"- `{layout.dir_info_notices}/`：课程信息、公告全文与内嵌图片/附件",
-                f"- `{layout.dir_files}/`：按网络学堂分类整理的原始课件文件",
-                f"- `{layout.dir_homeworks}/`：每次作业的题目说明、题目附件、本人提交及批改记录",
+                f"- `{layout.dir_info}/`：网络学堂课程信息与荷塘雨课堂班级信息/学习日志",
+                f"- `{layout.dir_notices}/`：按来源分列的课程公告与附件图片（`{layout.src_learn}/`、`{layout.src_ykt}/`）",
+                f"- `{layout.dir_courseware}/`：按来源分列的课件与资料（`{layout.src_learn}/`、`{layout.src_ykt}/`）",
+                f"- `{layout.dir_assignments}/`：网络学堂作业与雨课堂测验/随堂习题（`{layout.src_learn}/`、`{layout.src_ykt}/`）",
+                f"- `{layout.dir_videos}/`：雨课堂课堂回放视频与线上慕课视频（`{layout.src_ykt}/`）",
                 f"- `{layout.dir_discussions}/`：课程讨论区归档",
-                *(
-                    [
-                        f"- `{layout.dir_yuketang}/`：关联荷塘雨课堂归档"
-                        + (f"（`{matched_ykt.classroom_name}`，班级 ID `{matched_ykt.classroom_id}`）" if matched_ykt else "")
-                    ]
-                    if include_yuketang
-                    else []
-                ),
                 "",
             ]
             if hw_details:
-                lines.extend(
-                    [
-                        "## 作业一览",
-                        "",
-                        "| 序号 | 作业题目 | 状态 | 截止时间 |",
-                        "|---:|---|---|---|",
-                    ]
-                )
+                lines.extend(["## 作业一览", "", "| 序号 | 作业题目 | 状态 | 截止时间 |", "|---:|---|---|---|"])
                 status_map = {"unsubmitted": "未提交", "submitted": "已提交", "graded": "已批改"}
                 for idx, d in enumerate(hw_details, 1):
                     hw = d.homework
@@ -1165,9 +1085,8 @@ class CourseSyncer:
             return course_dir / p
         if p.exists():
             return p
-        # Backward compatibility when a previously archived course directory was moved
         parts = p.parts
-        for marker in _ALL_SECTION_MARKERS:
+        for marker in ALL_SECTION_MARKERS:
             if marker in parts:
                 idx = parts.index(marker)
                 candidate = course_dir.joinpath(*parts[idx:])
@@ -1190,7 +1109,7 @@ class CourseSyncer:
         preferred_filename: str | None,
         manifest_downloads: dict,
         options: SyncOptions,
-        layout: _Layout,
+        layout: CourseLayout,
         summary: SyncSummary,
         emit: EventCallback,
         course: Course,

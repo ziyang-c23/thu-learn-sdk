@@ -11,7 +11,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -25,6 +25,7 @@ from .auth import (
 )
 from .client import USER_AGENT, LearnAuthError, LearnError
 from .html_utils import sanitize_filename
+from .layout import CourseLayout, ensure_course_skeleton, get_layout
 from .models import (
     Course,
     SyncEvent,
@@ -696,74 +697,18 @@ class YuketangClient:
 
 
 # ------------------------------------------------------------------
-# Rain Classroom archival syncer
+# Rain Classroom archival syncer (unified 00-05 functional layout)
 # ------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class _YktLayout:
-    lang: str
-    unassigned_term: str
-    dir_info: str
-    file_info: str
-    file_log: str
-    dir_lessons: str
-    dir_cards: str
-    dir_chapters: str
-    dir_notices_quizzes: str
-    file_lesson_summary: str
-    file_chapters: str
-    file_notices: str
-    file_quizzes: str
-    dir_slides: str
-
-
-_YKT_LAYOUT_ZH = _YktLayout(
-    lang="zh",
-    unassigned_term="未分学期",
-    dir_info="00_课程信息与日志",
-    file_info="雨课堂课程信息.md",
-    file_log="学习日志汇总.md",
-    dir_lessons="01_课堂课件与回放",
-    dir_cards="02_课后课件",
-    dir_chapters="03_线上学习章节",
-    dir_notices_quizzes="04_公告与测验",
-    file_lesson_summary="课堂详情.md",
-    file_chapters="章节与视频目录.md",
-    file_notices="雨课堂公告.md",
-    file_quizzes="试卷与测验记录.md",
-    dir_slides="slides_images",
-)
-
-_YKT_LAYOUT_EN = _YktLayout(
-    lang="en",
-    unassigned_term="Unassigned",
-    dir_info="00_Info_and_Activity_Log",
-    file_info="classroom_info.md",
-    file_log="activity_log.md",
-    dir_lessons="01_Lectures_and_Replays",
-    dir_cards="02_Courseware_Cards",
-    dir_chapters="03_Online_Chapters",
-    dir_notices_quizzes="04_Notices_and_Quizzes",
-    file_lesson_summary="lecture_details.md",
-    file_chapters="chapters_and_videos.md",
-    file_notices="notices.md",
-    file_quizzes="quizzes_and_exams.md",
-    dir_slides="slides_images",
-)
-
-
 class YuketangSyncer:
-    """Download and organize complete Rain Classroom archives (slides -> PDF, replays, chapters, quizzes)."""
+    """Download and organize Rain Classroom content into the unified 00-05 course directory tree."""
 
     MANIFEST_NAME = ".yuketang_manifest.json"
 
-    def __init__(self, client: YuketangClient) -> None:
+    def __init__(self, client: YuketangClient, slide_workers: int = 8) -> None:
         self.client = client
-
-    @staticmethod
-    def _get_layout(lang: str) -> _YktLayout:
-        return _YKT_LAYOUT_EN if (lang or "").strip().lower().startswith("en") else _YKT_LAYOUT_ZH
+        self.slide_workers = max(1, int(slide_workers))
 
     def sync_classrooms(
         self,
@@ -772,7 +717,7 @@ class YuketangSyncer:
         on_event: EventCallback | None = None,
     ) -> YuketangSyncSummary:
         emit = on_event or (lambda _ev: None)
-        layout = self._get_layout(options.language)
+        layout = get_layout(options.language)
         is_en = layout.lang == "en"
         base_out = Path(options.output_dir).expanduser().resolve()
         base_out.mkdir(parents=True, exist_ok=True)
@@ -798,7 +743,7 @@ class YuketangSyncer:
             if options.flat_output:
                 target_dir = base_out / tag
             else:
-                sem = sanitize_filename(yc.semester_id or layout.unassigned_term)
+                sem = sanitize_filename(yc.semester_id or layout.unassigned_semester)
                 target_dir = base_out / sem / tag
             try:
                 self.sync_classroom_to_dir(
@@ -809,6 +754,7 @@ class YuketangSyncer:
                     emit=emit,
                     prog_base=prog_base,
                     prog_span=prog_span,
+                    write_readme=True,
                 )
                 summary.classrooms_synced += 1
                 summary.course_dirs.append(str(target_dir))
@@ -851,23 +797,40 @@ class YuketangSyncer:
         emit: EventCallback | None = None,
         prog_base: float = 0.0,
         prog_span: float = 1.0,
+        write_readme: bool = True,
     ) -> YuketangSyncSummary:
+        """Archive Rain Classroom content directly into the unified 00-05 course directory tree."""
         emit_fn = emit or (lambda _ev: None)
         sum_obj = summary or YuketangSyncSummary(output_dir=str(target_dir))
-        layout = self._get_layout(options.language)
+        layout = get_layout(options.language)
         is_en = layout.lang == "en"
 
-        target_dir.mkdir(parents=True, exist_ok=True)
+        ensure_course_skeleton(target_dir, layout)
         manifest = self._load_manifest(target_dir)
         dl_records = manifest.setdefault("downloads", {})
 
-        # Always create complete standard directory structure
+        # Unified functional destinations with clean source subfolder (雨课堂/ or yuketang/)
         info_dir = target_dir / layout.dir_info
-        lessons_dir = target_dir / layout.dir_lessons
-        cards_dir = target_dir / layout.dir_cards
-        chapters_dir = target_dir / layout.dir_chapters
-        nq_dir = target_dir / layout.dir_notices_quizzes
-        for d in (info_dir, lessons_dir, cards_dir, chapters_dir, nq_dir):
+        notices_dir = target_dir / layout.dir_notices / layout.src_ykt
+        cw_root = target_dir / layout.dir_courseware / layout.src_ykt
+        lecture_slides_dir = cw_root / layout.dir_ykt_lecture_slides
+        cards_dir = cw_root / layout.dir_ykt_cards
+        chapters_dir = cw_root / layout.dir_ykt_chapters
+        assign_dir = target_dir / layout.dir_assignments / layout.src_ykt
+        videos_root = target_dir / layout.dir_videos / layout.src_ykt
+        lecture_replays_dir = videos_root / layout.dir_lecture_replays
+        mooc_videos_dir = videos_root / layout.dir_mooc_videos
+
+        for d in (
+            info_dir,
+            notices_dir,
+            lecture_slides_dir,
+            cards_dir,
+            chapters_dir,
+            assign_dir,
+            lecture_replays_dir,
+            mooc_videos_dir,
+        ):
             d.mkdir(parents=True, exist_ok=True)
 
         emit_fn(
@@ -892,7 +855,10 @@ class YuketangSyncer:
         notices = [a for a in activities if a.activity_type == 9]
         quizzes = [a for a in activities if a.activity_type in (5, 19)]
 
-        # 1. Live & recorded lectures (slides -> PDF + replay video/audio)
+        all_replay_rows: list[str] = []
+        all_problem_sections: list[str] = []
+
+        # 1. Live & recorded lectures -> 02_课件与资料/雨课堂/课堂课件/ + 04_回放与视频/雨课堂/课堂回放/
         if options.include_lessons and lessons:
             for l_idx, act in enumerate(lessons, 1):
                 date_str = _fmt_date_ms(act.create_time_ms)
@@ -900,7 +866,7 @@ class YuketangSyncer:
                     f"{l_idx:02d}_{date_str}_{act.title}" if date_str else f"{l_idx:02d}_{act.title}",
                     fallback=f"lesson_{l_idx:02d}",
                 )
-                ldir = lessons_dir / folder_name
+                ldir = lecture_slides_dir / folder_name
                 ldir.mkdir(parents=True, exist_ok=True)
                 emit_fn(
                     SyncEvent(
@@ -920,18 +886,23 @@ class YuketangSyncer:
                     detail = self.client.get_lesson_detail(
                         act.courseware_id, classroom.classroom_id, uv_id=classroom.university_id
                     )
-                    self._archive_lesson(
-                        classroom,
-                        act,
-                        detail,
-                        target_dir,
-                        ldir,
-                        dl_records,
-                        options,
-                        layout,
-                        sum_obj,
-                        emit_fn,
+                    rep_rows, prob_lines = self._archive_lesson(
+                        classroom=classroom,
+                        act=act,
+                        detail=detail,
+                        folder_name=folder_name,
+                        root_dir=target_dir,
+                        slide_dir=ldir,
+                        replay_dir=lecture_replays_dir,
+                        dl_records=dl_records,
+                        options=options,
+                        layout=layout,
+                        summary=sum_obj,
+                        emit=emit_fn,
                     )
+                    all_replay_rows.extend(rep_rows)
+                    if prob_lines:
+                        all_problem_sections.append(f"## {folder_name}\n\n" + "\n".join(prob_lines) + "\n")
                     sum_obj.lessons_synced += 1
                 except Exception as exc:
                     msg = (
@@ -942,7 +913,7 @@ class YuketangSyncer:
                     sum_obj.errors.append(msg)
                     emit_fn(SyncEvent(kind="warn", course_id=classroom.classroom_id, course_name=classroom.course_name, message=msg))
 
-        # 2. Courseware slide decks (type=2)
+        # 2. Courseware slide decks -> 02_课件与资料/雨课堂/课后课件/
         if options.include_cards and cards:
             for c_idx, act in enumerate(cards, 1):
                 try:
@@ -975,23 +946,32 @@ class YuketangSyncer:
                     sum_obj.errors.append(msg)
                     emit_fn(SyncEvent(kind="warn", course_id=classroom.classroom_id, course_name=classroom.course_name, message=msg))
 
-        # 3. Online MOOC chapters & videos
+        # 3. Online MOOC chapters -> 02_课件与资料/雨课堂/线上章节/ + videos -> 04_回放与视频/雨课堂/慕课视频/
         chapters: list[YuketangChapterLeaf] = []
         if options.include_chapters:
             chapters = self.client.get_chapters(classroom.classroom_id, uv_id=classroom.university_id)
-            self._save_chapters(classroom, chapters, target_dir, chapters_dir, dl_records, options, layout, sum_obj, emit_fn)
+            mooc_rows = self._save_chapters(
+                classroom, chapters, target_dir, chapters_dir, mooc_videos_dir, dl_records, options, layout, sum_obj, emit_fn
+            )
+            all_replay_rows.extend(mooc_rows)
             sum_obj.chapters_saved += len(chapters)
 
-        # 4. Notices & quizzes
+        # 4. Write unified replay & video index -> 04_回放与视频/雨课堂/回放与视频索引.md
+        self._write_replays_index(classroom, all_replay_rows, videos_root, layout)
+
+        # 5. Notices -> 01_公告/雨课堂/ ; Quizzes & in-class problems -> 03_作业与测验/雨课堂/
         if options.include_notices_quizzes:
-            self._save_notices_and_quizzes(classroom, notices, quizzes, nq_dir, layout)
+            self._save_notices(classroom, notices, notices_dir, layout)
+            self._save_quizzes_and_problems(classroom, quizzes, all_problem_sections, assign_dir, layout)
             sum_obj.notices_saved += len(notices)
             sum_obj.quizzes_saved += len(quizzes)
 
-        # 5. Rain Classroom README & manifest
-        self._write_readme(classroom, lessons, cards, chapters, notices, quizzes, target_dir, layout)
+        # 6. Standalone README (when not embedded inside Web Learning sync) & manifest
+        if write_readme:
+            self._write_standalone_readme(classroom, lessons, cards, chapters, notices, quizzes, target_dir, layout)
         manifest["last_synced_at"] = datetime.now().isoformat(timespec="seconds")
         manifest["language"] = layout.lang
+        manifest["layout_version"] = 2
         manifest["classroom"] = classroom.to_dict()
         self._save_manifest(target_dir, manifest)
         return sum_obj
@@ -1005,14 +985,16 @@ class YuketangSyncer:
         classroom: YuketangCourse,
         act: YuketangActivity,
         detail: YuketangLessonDetail,
+        folder_name: str,
         root_dir: Path,
-        ldir: Path,
+        slide_dir: Path,
+        replay_dir: Path,
         dl_records: dict[str, Any],
         options: YuketangSyncOptions,
-        layout: _YktLayout,
+        layout: CourseLayout,
         summary: YuketangSyncSummary,
         emit: EventCallback,
-    ) -> None:
+    ) -> tuple[list[str], list[str]]:
         is_en = layout.lang == "en"
         pdf_links: list[tuple[str, str]] = []
         problem_notes: list[str] = []
@@ -1025,7 +1007,7 @@ class YuketangSyncer:
                 pdf_name=pdf_name,
                 slides=pres.slides,
                 root_dir=root_dir,
-                dest_dir=ldir,
+                dest_dir=slide_dir,
                 dl_records=dl_records,
                 options=options,
                 layout=layout,
@@ -1042,15 +1024,15 @@ class YuketangSyncer:
                         problem_notes.append(f"- Slide {sl.index}: {body}")
 
         replay_links: list[str] = []
+        replay_table_rows: list[str] = []
         max_bytes = options.max_file_size_mb * 1024 * 1024 if options.max_file_size_mb > 0 else 0
         for r_idx, rep in enumerate(detail.replays, 1):
             ext = ".mp3" if ".mp3" in rep.url.lower() else ".mp4"
             vid_name = sanitize_filename(
-                f"{detail.title or detail.lesson_id}_replay_{r_idx}{ext}"
-                if len(detail.replays) > 1
-                else f"{detail.title or detail.lesson_id}_replay{ext}"
+                f"{folder_name}_part{r_idx}{ext}" if len(detail.replays) > 1 else f"{folder_name}{ext}"
             )
             rkey = f"lesson_replay:{detail.lesson_id}:{rep.id or r_idx}"
+            dur = _fmt_duration_ms(rep.duration_ms)
             if options.download_videos:
                 existing = dl_records.get(rkey)
                 if options.skip_existing and existing:
@@ -1058,18 +1040,31 @@ class YuketangSyncer:
                     if p.exists() and p.stat().st_size > 0:
                         existing["path"] = self._to_rel_path(root_dir, p)
                         summary.videos_skipped += 1
-                        replay_links.append(f"- [{p.name}]({p.name}) ({_fmt_duration_ms(rep.duration_ms)})")
+                        rel_vid = f"{layout.dir_lecture_replays}/{p.name}"
+                        replay_links.append(f"- {p.name} ({dur}) → `{layout.dir_videos}/{layout.src_ykt}/{rel_vid}`")
+                        replay_table_rows.append(
+                            f"| {detail.title or act.title} | {'Lecture Replay' if is_en else '课堂回放'} | {dur} | [{p.name}]({rel_vid}) |"
+                        )
                         continue
                 try:
-                    saved, size_w = self.client.download_file(rep.url, dest_dir=ldir, filename=vid_name)
+                    saved, size_w = self.client.download_file(rep.url, dest_dir=replay_dir, filename=vid_name)
                     if max_bytes and size_w > max_bytes:
                         saved.unlink(missing_ok=True)
                         summary.videos_skipped += 1
+                        replay_table_rows.append(
+                            f"| {detail.title or act.title} | {'Lecture Replay' if is_en else '课堂回放'} | {dur} | {'Skipped (> size cap)' if is_en else '超限跳过'} |"
+                        )
                     else:
                         dl_records[rkey] = {"path": self._to_rel_path(root_dir, saved), "size": size_w}
                         summary.videos_downloaded += 1
                         summary.bytes_downloaded += size_w
-                        replay_links.append(f"- [{saved.name}]({saved.name}) ({_fmt_duration_ms(rep.duration_ms)}, {size_w / 1024 / 1024:.1f} MB)")
+                        rel_vid = f"{layout.dir_lecture_replays}/{saved.name}"
+                        replay_links.append(
+                            f"- {saved.name} ({dur}, {size_w / 1024 / 1024:.1f} MB) → `{layout.dir_videos}/{layout.src_ykt}/{rel_vid}`"
+                        )
+                        replay_table_rows.append(
+                            f"| {detail.title or act.title} | {'Lecture Replay' if is_en else '课堂回放'} | {dur} | [{saved.name}]({rel_vid}) |"
+                        )
                         emit(
                             SyncEvent(
                                 kind="file_done",
@@ -1088,9 +1083,14 @@ class YuketangSyncer:
                 except Exception as exc:
                     summary.errors.append(f"[{classroom.course_name}] Replay download failed ({vid_name}): {exc}")
             else:
-                replay_links.append(
-                    f"- Replay stream #{r_idx} ({_fmt_duration_ms(rep.duration_ms)}, source: `{rep.source or 'live'}`) — "
-                    + ("enable `--ykt-videos` / `--videos` to download" if is_en else "启用 `--ykt-videos` / `--videos` 可下载回放视频")
+                hint = (
+                    "Not downloaded (use `--videos` / `--ykt-videos`)"
+                    if is_en
+                    else "未下载（加 `--videos` 或 `--ykt-videos` 下载）"
+                )
+                replay_links.append(f"- Stream #{r_idx} ({dur}, `{rep.source or 'live'}`) — {hint}")
+                replay_table_rows.append(
+                    f"| {detail.title or act.title} | {'Lecture Replay' if is_en else '课堂回放'} | {dur} | {hint} |"
                 )
 
             if rep.subtitle_url:
@@ -1099,7 +1099,7 @@ class YuketangSyncer:
                     try:
                         sub_ext = ".vtt" if ".vtt" in rep.subtitle_url.lower() else ".srt"
                         sub_path, sub_sz = self.client.download_file(
-                            rep.subtitle_url, dest_dir=ldir, filename=f"{detail.title or detail.lesson_id}_sub_{r_idx}{sub_ext}"
+                            rep.subtitle_url, dest_dir=replay_dir, filename=f"{folder_name}_sub{r_idx}{sub_ext}"
                         )
                         dl_records[sub_key] = {"path": self._to_rel_path(root_dir, sub_path), "size": sub_sz}
                         summary.bytes_downloaded += sub_sz
@@ -1161,7 +1161,8 @@ class YuketangSyncer:
             if detail.memo_content:
                 lines.extend(["## 课堂备注", "", detail.memo_content, ""])
 
-        (ldir / layout.file_lesson_summary).write_text("\n".join(lines), encoding="utf-8")
+        (slide_dir / layout.file_ykt_lesson_detail).write_text("\n".join(lines), encoding="utf-8")
+        return replay_table_rows, problem_notes
 
     def _download_slides_and_build_pdf(
         self,
@@ -1172,7 +1173,7 @@ class YuketangSyncer:
         dest_dir: Path,
         dl_records: dict[str, Any],
         options: YuketangSyncOptions,
-        layout: _YktLayout,
+        layout: CourseLayout,
         summary: YuketangSyncSummary,
         emit: EventCallback,
         classroom: YuketangCourse,
@@ -1187,14 +1188,30 @@ class YuketangSyncer:
                 existing["path"] = self._to_rel_path(root_dir, old_pdf)
                 return old_pdf
 
-        slides_dir = (dest_dir / layout.dir_slides) if options.keep_slide_images else Path(tempfile.mkdtemp(prefix="ykt_slides_"))
-        downloaded_imgs: list[Path] = []
+        slides_dir = (
+            (dest_dir / layout.dir_slides_images)
+            if options.keep_slide_images
+            else Path(tempfile.mkdtemp(prefix="ykt_slides_"))
+        )
+        ordered = sorted(slides, key=lambda s: s.index)
         try:
             slides_dir.mkdir(parents=True, exist_ok=True)
-            for idx, sl in enumerate(sorted(slides, key=lambda s: s.index), 1):
-                img_path, sz = self.client.download_file(
-                    sl.image_url, dest_dir=slides_dir, filename=f"{idx:03d}.jpg"
-                )
+
+            def _fetch_one(pair: tuple[int, YuketangSlide]) -> tuple[int, Path, int]:
+                i, sl = pair
+                img_path, sz = self.client.download_file(sl.image_url, dest_dir=slides_dir, filename=f"{i:03d}.jpg")
+                return i, img_path, sz
+
+            workers = min(self.slide_workers, len(ordered))
+            if workers > 1:
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    results = list(pool.map(_fetch_one, enumerate(ordered, 1)))
+            else:
+                results = [_fetch_one(pair) for pair in enumerate(ordered, 1)]
+
+            results.sort(key=lambda x: x[0])
+            downloaded_imgs: list[Path] = []
+            for _, img_path, sz in results:
                 downloaded_imgs.append(img_path)
                 summary.slides_downloaded += 1
                 summary.bytes_downloaded += sz
@@ -1234,15 +1251,16 @@ class YuketangSyncer:
         classroom: YuketangCourse,
         leaves: list[YuketangChapterLeaf],
         root_dir: Path,
-        out_dir: Path,
+        chapters_dir: Path,
+        mooc_videos_dir: Path,
         dl_records: dict[str, Any],
         options: YuketangSyncOptions,
-        layout: _YktLayout,
+        layout: CourseLayout,
         summary: YuketangSyncSummary,
         emit: EventCallback,
-    ) -> None:
+    ) -> list[str]:
         is_en = layout.lang == "en"
-        out_dir.mkdir(parents=True, exist_ok=True)
+        chapters_dir.mkdir(parents=True, exist_ok=True)
         leaf_type_names = (
             {0: "Video", 3: "Article", 4: "Discussion", 6: "Quiz"}
             if is_en
@@ -1254,79 +1272,122 @@ class YuketangSyncer:
             if is_en
             else [f"# {classroom.course_name} — 线上学习章节（共 {len(leaves)} 项）", ""]
         )
+        mooc_video_rows: list[str] = []
         if not leaves:
             lines.extend(["*(No online chapter items.)*" if is_en else "*（当前暂无线上学习章节）*", ""])
         else:
             lines.extend(
                 [
-                    "| Chapter | Section | Title | Type | Local File |"
+                    "| Chapter | Section | Title | Type | Video Status |"
                     if is_en
-                    else "| 章 | 节 | 标题 | 类型 | 本地文件 |",
+                    else "| 章 | 节 | 标题 | 类型 | 视频状态 |",
                     "|---|---|---|---|---|",
                 ]
             )
             for idx, lf in enumerate(leaves, 1):
-                local_col = "—"
-                if lf.leaf_type == 0 and options.download_videos and not lf.is_locked:
-                    vkey = f"mooc_video:{lf.leaf_id}"
-                    existing = dl_records.get(vkey)
-                    if options.skip_existing and existing:
-                        p = self._resolve_path(root_dir, str(existing.get("path", "")))
-                        if p.exists() and p.stat().st_size > 0:
-                            existing["path"] = self._to_rel_path(root_dir, p)
-                            summary.videos_skipped += 1
-                            local_col = f"[{p.name}](videos/{p.name})"
-                        else:
-                            existing = None
-                    if not (options.skip_existing and existing):
-                        try:
-                            play_url = self.client.get_video_play_url(
-                                classroom.classroom_id, lf.leaf_id, uv_id=classroom.university_id
-                            )
-                            if play_url:
-                                saved, sz = self.client.download_file(
-                                    play_url,
-                                    dest_dir=out_dir / "videos",
-                                    filename=f"{idx:03d}_{lf.name}.mp4",
+                status_col = "—"
+                if lf.leaf_type == 0:
+                    if options.download_videos and not lf.is_locked:
+                        vkey = f"mooc_video:{lf.leaf_id}"
+                        existing = dl_records.get(vkey)
+                        if options.skip_existing and existing:
+                            p = self._resolve_path(root_dir, str(existing.get("path", "")))
+                            if p.exists() and p.stat().st_size > 0:
+                                existing["path"] = self._to_rel_path(root_dir, p)
+                                summary.videos_skipped += 1
+                                rel_v = f"{layout.dir_mooc_videos}/{p.name}"
+                                status_col = f"`{layout.dir_videos}/{layout.src_ykt}/{rel_v}`"
+                                mooc_video_rows.append(
+                                    f"| {lf.name} | {'MOOC Video' if is_en else '慕课视频'} | — | [{p.name}]({rel_v}) |"
                                 )
-                                dl_records[vkey] = {"path": self._to_rel_path(root_dir, saved), "size": sz}
-                                summary.videos_downloaded += 1
-                                summary.bytes_downloaded += sz
-                                local_col = f"[{saved.name}](videos/{saved.name})"
-                                emit(
-                                    SyncEvent(
-                                        kind="file_done",
-                                        course_id=classroom.classroom_id,
-                                        course_name=classroom.course_name,
-                                        item=saved.name,
-                                        message=(
-                                            f"Downloaded MOOC video: {saved.name}"
-                                            if is_en
-                                            else f"已下载慕课视频：{saved.name}"
-                                        ),
-                                        bytes_done=sz,
-                                        bytes_total=sz,
+                            else:
+                                existing = None
+                        if not (options.skip_existing and existing):
+                            try:
+                                play_url = self.client.get_video_play_url(
+                                    classroom.classroom_id, lf.leaf_id, uv_id=classroom.university_id
+                                )
+                                if play_url:
+                                    saved, sz = self.client.download_file(
+                                        play_url,
+                                        dest_dir=mooc_videos_dir,
+                                        filename=f"{idx:03d}_{lf.name}.mp4",
                                     )
-                                )
-                        except Exception as exc:
-                            summary.errors.append(f"[{classroom.course_name}] MOOC video failed ({lf.name}): {exc}")
+                                    dl_records[vkey] = {"path": self._to_rel_path(root_dir, saved), "size": sz}
+                                    summary.videos_downloaded += 1
+                                    summary.bytes_downloaded += sz
+                                    rel_v = f"{layout.dir_mooc_videos}/{saved.name}"
+                                    status_col = f"`{layout.dir_videos}/{layout.src_ykt}/{rel_v}`"
+                                    mooc_video_rows.append(
+                                        f"| {lf.name} | {'MOOC Video' if is_en else '慕课视频'} | — | [{saved.name}]({rel_v}) |"
+                                    )
+                                    emit(
+                                        SyncEvent(
+                                            kind="file_done",
+                                            course_id=classroom.classroom_id,
+                                            course_name=classroom.course_name,
+                                            item=saved.name,
+                                            message=(
+                                                f"Downloaded MOOC video: {saved.name}"
+                                                if is_en
+                                                else f"已下载慕课视频：{saved.name}"
+                                            ),
+                                            bytes_done=sz,
+                                            bytes_total=sz,
+                                        )
+                                    )
+                            except Exception as exc:
+                                summary.errors.append(f"[{classroom.course_name}] MOOC video failed ({lf.name}): {exc}")
+                    else:
+                        hint = "Not downloaded (`--videos`)" if is_en else "未下载（加 `--videos`）"
+                        status_col = hint
+                        mooc_video_rows.append(
+                            f"| {lf.name} | {'MOOC Video' if is_en else '慕课视频'} | — | {hint} |"
+                        )
                 t_name = leaf_type_names.get(lf.leaf_type, str(lf.leaf_type))
-                lines.append(f"| {lf.chapter_name or '—'} | {lf.section_name or '—'} | {lf.name} | {t_name} | {local_col} |")
+                lines.append(f"| {lf.chapter_name or '—'} | {lf.section_name or '—'} | {lf.name} | {t_name} | {status_col} |")
             lines.append("")
 
-        (out_dir / layout.file_chapters).write_text("\n".join(lines), encoding="utf-8")
+        (chapters_dir / layout.file_ykt_chapters).write_text("\n".join(lines), encoding="utf-8")
+        return mooc_video_rows
 
-    def _save_notices_and_quizzes(
+    def _write_replays_index(
+        self,
+        classroom: YuketangCourse,
+        rows: list[str],
+        videos_root: Path,
+        layout: CourseLayout,
+    ) -> None:
+        is_en = layout.lang == "en"
+        lines = (
+            [f"# {classroom.course_name} — Lecture Replays & MOOC Videos ({len(rows)} item(s))", ""]
+            if is_en
+            else [f"# {classroom.course_name} — 课堂回放与慕课视频索引（共 {len(rows)} 项）", ""]
+        )
+        if not rows:
+            lines.extend(["*(No replay streams or MOOC videos.)*" if is_en else "*（当前暂无可下载的课堂回放或慕课视频）*", ""])
+        else:
+            lines.extend(
+                [
+                    "| Title | Type | Duration | File / Status |"
+                    if is_en
+                    else "| 标题 | 类型 | 时长 | 本地文件 / 状态 |",
+                    "|---|---|---|---|",
+                    *rows,
+                    "",
+                ]
+            )
+        (videos_root / layout.file_replays_index).write_text("\n".join(lines), encoding="utf-8")
+
+    def _save_notices(
         self,
         classroom: YuketangCourse,
         notices: list[YuketangActivity],
-        quizzes: list[YuketangActivity],
-        out_dir: Path,
-        layout: _YktLayout,
+        notices_dir: Path,
+        layout: CourseLayout,
     ) -> None:
         is_en = layout.lang == "en"
-        out_dir.mkdir(parents=True, exist_ok=True)
-
+        notices_dir.mkdir(parents=True, exist_ok=True)
         n_lines = (
             [f"# {classroom.course_name} — Rain Classroom Notices ({len(notices)} total)", ""]
             if is_en
@@ -1344,7 +1405,18 @@ class YuketangSyncer:
             for idx, n in enumerate(notices, 1):
                 n_lines.append(f"| {idx} | {_fmt_ts_ms(n.create_time_ms)} | {n.title} | {len(n.attachments)} |")
             n_lines.append("")
-        (out_dir / layout.file_notices).write_text("\n".join(n_lines), encoding="utf-8")
+        (notices_dir / layout.file_notices_summary).write_text("\n".join(n_lines), encoding="utf-8")
+
+    def _save_quizzes_and_problems(
+        self,
+        classroom: YuketangCourse,
+        quizzes: list[YuketangActivity],
+        problem_sections: list[str],
+        assign_dir: Path,
+        layout: CourseLayout,
+    ) -> None:
+        is_en = layout.lang == "en"
+        assign_dir.mkdir(parents=True, exist_ok=True)
 
         q_lines = (
             [f"# {classroom.course_name} — Rain Classroom Quizzes & Exams ({len(quizzes)} total)", ""]
@@ -1368,14 +1440,25 @@ class YuketangSyncer:
                     f"| {idx} | {_fmt_ts_ms(q.create_time_ms)} | {q.title} | {q.problem_count} | {sc} | {_fmt_ts_ms(q.deadline_ms)} |"
                 )
             q_lines.append("")
-        (out_dir / layout.file_quizzes).write_text("\n".join(q_lines), encoding="utf-8")
+        (assign_dir / layout.file_ykt_quizzes).write_text("\n".join(q_lines), encoding="utf-8")
+
+        p_lines = (
+            [f"# {classroom.course_name} — In-Class Problems", ""]
+            if is_en
+            else [f"# {classroom.course_name} — 雨课堂随堂习题汇总", ""]
+        )
+        if not problem_sections:
+            p_lines.extend(["*(No in-class problems found.)*" if is_en else "*（当前暂无随堂习题记录）*", ""])
+        else:
+            p_lines.extend(problem_sections)
+        (assign_dir / layout.file_ykt_problems).write_text("\n".join(p_lines), encoding="utf-8")
 
     def _write_classroom_info_and_log(
         self,
         classroom: YuketangCourse,
         activities: list[YuketangActivity],
         out_dir: Path,
-        layout: _YktLayout,
+        layout: CourseLayout,
     ) -> None:
         is_en = layout.lang == "en"
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1399,7 +1482,7 @@ class YuketangSyncer:
             ]
         else:
             info_lines = [
-                f"# {classroom.course_name} — 荷塘雨课堂信息",
+                f"# {classroom.course_name} — 荷塘雨课堂班级信息",
                 "",
                 f"> 同步时间：{now_str} · 来源：`pro.yuketang.cn`",
                 "",
@@ -1415,12 +1498,12 @@ class YuketangSyncer:
                 f"| 学习活动总数 | {len(activities)} |",
                 "",
             ]
-        (out_dir / layout.file_info).write_text("\n".join(info_lines), encoding="utf-8")
+        (out_dir / layout.file_ykt_info).write_text("\n".join(info_lines), encoding="utf-8")
 
         log_lines = (
-            [f"# {classroom.course_name} — Activity Log ({len(activities)} total)", ""]
+            [f"# {classroom.course_name} — Rain Classroom Activity Log ({len(activities)} total)", ""]
             if is_en
-            else [f"# {classroom.course_name} — 学习日志汇总（共 {len(activities)} 条）", ""]
+            else [f"# {classroom.course_name} — 雨课堂学习日志汇总（共 {len(activities)} 条）", ""]
         )
         if not activities:
             log_lines.extend(["*(No teaching activities published yet.)*" if is_en else "*（老师还没有发布教学活动）*", ""])
@@ -1436,9 +1519,9 @@ class YuketangSyncer:
                     f"| {idx} | {_fmt_ts_ms(a.create_time_ms)} | {_activity_type_label(a.activity_type, is_en)} | {a.title} | `{a.courseware_id or a.id}` |"
                 )
             log_lines.append("")
-        (out_dir / layout.file_log).write_text("\n".join(log_lines), encoding="utf-8")
+        (out_dir / layout.file_ykt_log).write_text("\n".join(log_lines), encoding="utf-8")
 
-    def _write_readme(
+    def _write_standalone_readme(
         self,
         classroom: YuketangCourse,
         lessons: list[YuketangActivity],
@@ -1447,41 +1530,43 @@ class YuketangSyncer:
         notices: list[YuketangActivity],
         quizzes: list[YuketangActivity],
         target_dir: Path,
-        layout: _YktLayout,
+        layout: CourseLayout,
     ) -> None:
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if layout.lang == "en":
             lines = [
-                f"# {classroom.course_name} — Rain Classroom Archive",
+                f"# {classroom.course_name} (Rain Classroom `{classroom.classroom_id}`)",
                 "",
                 f"> Classroom: `{classroom.classroom_name or classroom.classroom_id}` · Instructor: {classroom.teacher_name or '—'} · Synced at: {now_str}",
                 "",
                 f"- Summary: {len(lessons)} lecture(s) · {len(cards)} courseware deck(s) · {len(chapters)} online chapter item(s) · {len(notices)} notice(s) · {len(quizzes)} quiz/exam(s)",
                 "",
-                "## Directory Structure",
+                "## Unified Directory Structure",
                 "",
-                f"- `{layout.dir_info}/`: Classroom metadata and complete activity log",
-                f"- `{layout.dir_lessons}/`: Live/recorded lecture slide PDFs, replays, and in-class problems",
-                f"- `{layout.dir_cards}/`: Post-class courseware slide PDFs",
-                f"- `{layout.dir_chapters}/`: Online MOOC chapter outline and downloaded videos",
-                f"- `{layout.dir_notices_quizzes}/`: Rain Classroom notices and quiz/exam records",
+                f"- `{layout.dir_info}/`: `{layout.file_ykt_info}` & `{layout.file_ykt_log}`",
+                f"- `{layout.dir_notices}/{layout.src_ykt}/`: Rain Classroom notices",
+                f"- `{layout.dir_courseware}/{layout.src_ykt}/`: Lecture slide PDFs (`{layout.dir_ykt_lecture_slides}/`), post-class cards (`{layout.dir_ykt_cards}/`), and online chapter outline (`{layout.dir_ykt_chapters}/`)",
+                f"- `{layout.dir_assignments}/{layout.src_ykt}/`: Quizzes, exams, and in-class problems",
+                f"- `{layout.dir_videos}/{layout.src_ykt}/`: Replay index, lecture replay videos, and MOOC videos",
+                f"- `{layout.dir_discussions}/`: Reserved for Web Learning discussions",
                 "",
             ]
         else:
             lines = [
-                f"# {classroom.course_name} — 荷塘雨课堂归档",
+                f"# {classroom.course_name}（荷塘雨课堂 `{classroom.classroom_id}`）",
                 "",
                 f"> 班级：`{classroom.classroom_name or classroom.classroom_id}` · 教师：{classroom.teacher_name or '—'} · 同步时间：{now_str}",
                 "",
                 f"- 统计：{len(lessons)} 节课堂 · {len(cards)} 份课后课件 · {len(chapters)} 项线上章节 · {len(notices)} 条公告 · {len(quizzes)} 次测验/问卷",
                 "",
-                "## 目录导航",
+                "## 统一目录导航",
                 "",
                 f"- `{layout.dir_info}/`：雨课堂班级信息与完整学习日志",
-                f"- `{layout.dir_lessons}/`：课堂课件（已自动合成 PDF）、课堂回放与随堂习题",
-                f"- `{layout.dir_cards}/`：课后推送课件（已自动合成 PDF）",
-                f"- `{layout.dir_chapters}/`：线上慕课章节目录与视频",
-                f"- `{layout.dir_notices_quizzes}/`：雨课堂公告与试卷/测验记录",
+                f"- `{layout.dir_notices}/{layout.src_ykt}/`：雨课堂公告汇总",
+                f"- `{layout.dir_courseware}/{layout.src_ykt}/`：课堂课件 PDF（`{layout.dir_ykt_lecture_slides}/`）、课后课件 PDF（`{layout.dir_ykt_cards}/`）与线上章节目录（`{layout.dir_ykt_chapters}/`）",
+                f"- `{layout.dir_assignments}/{layout.src_ykt}/`：试卷测验记录与随堂习题汇总",
+                f"- `{layout.dir_videos}/{layout.src_ykt}/`：回放与视频索引、课堂回放（`{layout.dir_lecture_replays}/`）与慕课视频（`{layout.dir_mooc_videos}/`）",
+                f"- `{layout.dir_discussions}/`：讨论区归档（预留与网络学堂对齐）",
                 "",
             ]
         (target_dir / "README.md").write_text("\n".join(lines), encoding="utf-8")
