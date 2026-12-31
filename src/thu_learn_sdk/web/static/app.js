@@ -6,6 +6,7 @@
     session: null,
     semesters: [],
     currentSemester: "",
+    language: "zh",
     courses: [],
     selectedIds: new Set(),
     previewCourse: null,
@@ -98,6 +99,7 @@
       if (!q) return true;
       return (
         (c.name || "").toLowerCase().includes(q) ||
+        (c.english_name || "").toLowerCase().includes(q) ||
         (c.course_number || "").toLowerCase().includes(q) ||
         (c.teacher_name || "").toLowerCase().includes(q)
       );
@@ -117,12 +119,14 @@
           c.unsubmitted_homework_count > 0
             ? `<span class="pill pill-warn">待交 ${c.unsubmitted_homework_count}</span>`
             : `<span class="pill pill-ok">无待交</span>`;
+        const primaryName = state.language === "en" && c.english_name ? c.english_name : c.name;
+        const secondaryName = state.language === "en" ? (c.name || c.semester_id) : (c.english_name || c.semester_id);
         return `
           <article class="course-card ${checked ? "selected" : ""}" data-course-id="${escapeHtml(c.id)}">
             <div class="course-top">
               <input type="checkbox" class="course-cb" data-id="${escapeHtml(c.id)}" ${checked ? "checked" : ""} />
               <div>
-                <div class="course-name">${escapeHtml(c.name)}</div>
+                <div class="course-name">${escapeHtml(primaryName)}</div>
                 <div class="course-code">${escapeHtml(c.course_number)}-${escapeHtml(c.course_index)} · ${escapeHtml(c.teacher_name || "未知教师")}</div>
               </div>
             </div>
@@ -134,7 +138,7 @@
               ${unsubBadge}
             </div>
             <div class="course-foot">
-              <span class="muted">${escapeHtml(c.english_name || c.semester_id)}</span>
+              <span class="muted">${escapeHtml(secondaryName)}</span>
               <button class="btn btn-ghost btn-sm btn-preview" data-id="${escapeHtml(c.id)}" type="button">预览详情</button>
             </div>
           </article>
@@ -160,20 +164,21 @@
   }
 
   async function loadSemestersAndCourses() {
-    const semData = await api("/api/semesters");
+    const semData = await api(`/api/semesters?lang=${encodeURIComponent(state.language)}`);
     state.semesters = semData.semesters || [];
     const sel = $("semesterSelect");
+    const prevSem = state.currentSemester;
     sel.innerHTML = state.semesters
-      .map((s) => `<option value="${escapeHtml(s.id)}" ${s.is_current ? "selected" : ""}>${escapeHtml(s.name || s.id)}${s.is_current ? "（当前）" : ""}</option>`)
+      .map((s) => `<option value="${escapeHtml(s.id)}" ${(prevSem ? s.id === prevSem : s.is_current) ? "selected" : ""}>${escapeHtml(s.name || s.id)}${s.is_current ? (state.language === "en" ? " (Current)" : "（当前）") : ""}</option>`)
       .join("");
-    const current = state.semesters.find((s) => s.is_current) || state.semesters[0];
+    const current = (prevSem && state.semesters.find((s) => s.id === prevSem)) || state.semesters.find((s) => s.is_current) || state.semesters[0];
     state.currentSemester = current ? current.id : "";
     await loadCourses(state.currentSemester);
   }
 
   async function loadCourses(semesterId) {
     $("courseList").innerHTML = `<div class="empty-state">正在加载课程列表...</div>`;
-    const data = await api(`/api/courses?semester=${encodeURIComponent(semesterId || "")}`);
+    const data = await api(`/api/courses?semester=${encodeURIComponent(semesterId || "")}&lang=${encodeURIComponent(state.language)}`);
     state.courses = data.courses || [];
     state.selectedIds = new Set(state.courses.map((c) => c.id));
     renderCourses();
@@ -322,6 +327,7 @@
         include_discussions: $("optDiscussions").checked,
         skip_existing: $("optSkipExisting").checked,
         flat_output: $("optFlatOutput").checked,
+        language: $("optLanguage").value,
         max_file_size_mb: Number($("optMaxSize").value || 0),
       };
       const { job_id } = await api("/api/sync", { method: "POST", body: JSON.stringify(payload) });
@@ -468,6 +474,12 @@
     $("semesterSelect").addEventListener("change", (e) => {
       state.currentSemester = e.target.value;
       loadCourses(state.currentSemester);
+    });
+    $("optLanguage").addEventListener("change", (e) => {
+      state.language = e.target.value;
+      if (state.authenticated) {
+        loadSemestersAndCourses();
+      }
     });
     $("courseSearch").addEventListener("input", renderCourses);
     $("btnSelectAll").addEventListener("click", () => {

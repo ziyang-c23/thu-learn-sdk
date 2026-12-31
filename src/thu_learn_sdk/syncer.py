@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -23,6 +24,91 @@ from .models import (
 
 EventCallback = Callable[[SyncEvent], None]
 
+_EN_CATEGORY_MAP = {
+    "电子教案": "Courseware",
+    "教学课件": "Slides",
+    "课件": "Courseware",
+    "课程文件": "Course_Files",
+    "参考资料": "References",
+    "授课资料": "Lecture_Materials",
+    "作业资料": "Assignment_Materials",
+    "实验资料": "Lab_Materials",
+    "未分类": "Uncategorized",
+}
+
+_ALL_SECTION_MARKERS = (
+    "00_课程信息与公告",
+    "01_课件",
+    "02_作业",
+    "03_讨论与答疑",
+    "00_Course_Info_and_Notices",
+    "01_Courseware",
+    "02_Assignments",
+    "03_Discussions",
+)
+
+
+@dataclass(frozen=True)
+class _Layout:
+    lang: str
+    unassigned_semester: str
+    dir_info_notices: str
+    file_course_info: str
+    dir_notices: str
+    dir_notice_media: str
+    file_notices_summary: str
+    dir_files: str
+    default_file_category: str
+    dir_homeworks: str
+    file_hw_detail: str
+    dir_hw_attachments: str
+    dir_hw_submissions: str
+    dir_hw_answers: str
+    dir_discussions: str
+    file_discussions_summary: str
+    img_suffix: str
+
+
+_LAYOUT_ZH = _Layout(
+    lang="zh",
+    unassigned_semester="未分学期",
+    dir_info_notices="00_课程信息与公告",
+    file_course_info="课程信息.md",
+    dir_notices="公告",
+    dir_notice_media="公告附件与图片",
+    file_notices_summary="公告汇总.md",
+    dir_files="01_课件",
+    default_file_category="课件",
+    dir_homeworks="02_作业",
+    file_hw_detail="作业详情.md",
+    dir_hw_attachments="题目附件",
+    dir_hw_submissions="我的提交",
+    dir_hw_answers="答案与批改",
+    dir_discussions="03_讨论与答疑",
+    file_discussions_summary="讨论汇总.md",
+    img_suffix="图",
+)
+
+_LAYOUT_EN = _Layout(
+    lang="en",
+    unassigned_semester="Unassigned",
+    dir_info_notices="00_Course_Info_and_Notices",
+    file_course_info="course_info.md",
+    dir_notices="notices",
+    dir_notice_media="notice_attachments",
+    file_notices_summary="notices_summary.md",
+    dir_files="01_Courseware",
+    default_file_category="Courseware",
+    dir_homeworks="02_Assignments",
+    file_hw_detail="assignment_details.md",
+    dir_hw_attachments="attachments",
+    dir_hw_submissions="my_submissions",
+    dir_hw_answers="answers_and_grading",
+    dir_discussions="03_Discussions",
+    file_discussions_summary="discussions.md",
+    img_suffix="img",
+)
+
 
 class CourseSyncer:
     """Download and organize complete Web Learning course archives with incremental deduplication."""
@@ -32,6 +118,18 @@ class CourseSyncer:
     def __init__(self, client: LearnClient) -> None:
         self.client = client
 
+    @staticmethod
+    def _get_layout(lang: str) -> _Layout:
+        return _LAYOUT_EN if (lang or "").strip().lower().startswith("en") else _LAYOUT_ZH
+
+    @staticmethod
+    def _localize_category(title: str, layout: _Layout) -> str:
+        raw = (title or "").strip()
+        if layout.lang == "en":
+            mapped = _EN_CATEGORY_MAP.get(raw, raw or layout.default_file_category)
+            return sanitize_filename(mapped, fallback=layout.default_file_category)
+        return sanitize_filename(raw or layout.default_file_category, fallback=layout.default_file_category)
+
     def sync_courses(
         self,
         courses: list[Course],
@@ -39,48 +137,89 @@ class CourseSyncer:
         on_event: EventCallback | None = None,
     ) -> SyncSummary:
         emit = on_event or (lambda _ev: None)
+        layout = self._get_layout(options.language)
+        is_en = layout.lang == "en"
         base_out = Path(options.output_dir).expanduser().resolve()
         base_out.mkdir(parents=True, exist_ok=True)
         summary = SyncSummary(output_dir=str(base_out))
 
-        emit(SyncEvent(kind="start", message=f"开始同步 {len(courses)} 门课程至 {base_out}", progress=0.0))
+        emit(
+            SyncEvent(
+                kind="start",
+                message=(
+                    f"Starting sync for {len(courses)} course(s) to {base_out} (lang=en)"
+                    if is_en
+                    else f"开始同步 {len(courses)} 门课程至 {base_out}"
+                ),
+                progress=0.0,
+            )
+        )
+
+        # Switch Web Learning site language while syncing, and restore previous setting afterward
+        prev_lang: str | None = None
+        switched_remote = False
+        if hasattr(self.client, "set_language"):
+            prev_lang = getattr(self.client, "language", "zh")
+            if is_en or prev_lang != layout.lang:
+                try:
+                    self.client.set_language(layout.lang, remote=True)
+                    switched_remote = True
+                except Exception:
+                    switched_remote = False
 
         total_courses = max(len(courses), 1)
-        for idx, course in enumerate(courses):
-            course_prog_base = idx / total_courses
-            course_prog_span = 1.0 / total_courses
-            try:
-                course_dir = self._sync_one_course(
-                    course=course,
-                    base_out=base_out,
-                    options=options,
-                    summary=summary,
-                    emit=emit,
-                    prog_base=course_prog_base,
-                    prog_span=course_prog_span,
-                )
-                summary.courses_synced += 1
-                summary.course_dirs.append(str(course_dir))
-            except Exception as exc:
-                err_msg = f"[{course.name}] 同步失败: {exc}"
-                summary.errors.append(err_msg)
-                emit(
-                    SyncEvent(
-                        kind="error",
-                        course_id=course.id,
-                        course_name=course.name,
-                        message=err_msg,
-                        progress=course_prog_base + course_prog_span,
+        try:
+            for idx, course in enumerate(courses):
+                course_prog_base = idx / total_courses
+                course_prog_span = 1.0 / total_courses
+                cname = course.display_name(layout.lang)
+                try:
+                    course_dir = self._sync_one_course(
+                        course=course,
+                        base_out=base_out,
+                        options=options,
+                        layout=layout,
+                        summary=summary,
+                        emit=emit,
+                        prog_base=course_prog_base,
+                        prog_span=course_prog_span,
                     )
-                )
+                    summary.courses_synced += 1
+                    summary.course_dirs.append(str(course_dir))
+                except Exception as exc:
+                    err_msg = f"[{cname}] Sync failed: {exc}" if is_en else f"[{cname}] 同步失败: {exc}"
+                    summary.errors.append(err_msg)
+                    emit(
+                        SyncEvent(
+                            kind="error",
+                            course_id=course.id,
+                            course_name=cname,
+                            message=err_msg,
+                            progress=course_prog_base + course_prog_span,
+                        )
+                    )
+        finally:
+            if switched_remote and prev_lang is not None and prev_lang != layout.lang:
+                try:
+                    self.client.set_language(prev_lang, remote=True)
+                except Exception:
+                    pass
 
         emit(
             SyncEvent(
                 kind="done",
                 message=(
-                    f"同步完成：{summary.courses_synced}/{len(courses)} 门课，"
-                    f"下载 {summary.files_downloaded} 份课件、跳过 {summary.files_skipped} 份、"
-                    f"归档 {summary.notices_saved} 条公告与 {summary.homeworks_saved} 次作业。"
+                    (
+                        f"Sync complete: {summary.courses_synced}/{len(courses)} course(s), "
+                        f"{summary.files_downloaded} file(s) downloaded, {summary.files_skipped} skipped, "
+                        f"{summary.notices_saved} notice(s) and {summary.homeworks_saved} assignment(s) archived."
+                    )
+                    if is_en
+                    else (
+                        f"同步完成：{summary.courses_synced}/{len(courses)} 门课，"
+                        f"下载 {summary.files_downloaded} 份课件、跳过 {summary.files_skipped} 份、"
+                        f"归档 {summary.notices_saved} 条公告与 {summary.homeworks_saved} 次作业。"
+                    )
                 ),
                 progress=1.0,
             )
@@ -92,16 +231,19 @@ class CourseSyncer:
         course: Course,
         base_out: Path,
         options: SyncOptions,
+        layout: _Layout,
         summary: SyncSummary,
         emit: EventCallback,
         prog_base: float,
         prog_span: float,
     ) -> Path:
-        course_tag = f"{course.name}_{course.course_number}" if course.course_number else course.name
+        is_en = layout.lang == "en"
+        cname = course.display_name(layout.lang)
+        course_tag = f"{cname}_{course.course_number}" if course.course_number else cname
         if options.flat_output:
             course_dir = base_out / sanitize_filename(course_tag)
         else:
-            sem_folder = sanitize_filename(course.semester_id or "未分学期")
+            sem_folder = sanitize_filename(course.semester_id or layout.unassigned_semester)
             course_dir = base_out / sem_folder / sanitize_filename(course_tag)
         course_dir.mkdir(parents=True, exist_ok=True)
         manifest = self._load_manifest(course_dir)
@@ -110,8 +252,12 @@ class CourseSyncer:
             SyncEvent(
                 kind="course",
                 course_id=course.id,
-                course_name=course.name,
-                message=f"正在同步课程：{course.name}（{course.course_number}-{course.course_index}）",
+                course_name=cname,
+                message=(
+                    f"Syncing course: {cname} ({course.course_number}-{course.course_index})"
+                    if is_en
+                    else f"正在同步课程：{cname}（{course.course_number}-{course.course_index}）"
+                ),
                 progress=prog_base,
             )
         )
@@ -128,13 +274,13 @@ class CourseSyncer:
                 SyncEvent(
                     kind="step",
                     course_id=course.id,
-                    course_name=course.name,
-                    message="拉取课程信息...",
+                    course_name=cname,
+                    message="Fetching course info..." if is_en else "拉取课程信息...",
                     progress=prog_base + prog_span * 0.08,
                 )
             )
             course_info = self.client.get_course_info(course.id)
-            self._write_course_info(course, course_info, course_dir / "00_课程信息与公告")
+            self._write_course_info(course, course_info, course_dir / layout.dir_info_notices, layout)
 
         # 2. Notices + embedded images + attachments
         if options.include_notices:
@@ -142,13 +288,23 @@ class CourseSyncer:
                 SyncEvent(
                     kind="step",
                     course_id=course.id,
-                    course_name=course.name,
-                    message="拉取课程公告、内嵌图片与附件...",
+                    course_name=cname,
+                    message="Fetching notices, embedded images, and attachments..." if is_en else "拉取课程公告、内嵌图片与附件...",
                     progress=prog_base + prog_span * 0.20,
                 )
             )
             notices = self.client.get_notices(course.id)
-            self._save_notices(course, notices, course_dir, course_dir / "00_课程信息与公告", manifest, options, summary, emit)
+            self._save_notices(
+                course,
+                notices,
+                course_dir,
+                course_dir / layout.dir_info_notices,
+                manifest,
+                options,
+                layout,
+                summary,
+                emit,
+            )
 
         # 3. Course files
         if options.include_files:
@@ -156,8 +312,8 @@ class CourseSyncer:
                 SyncEvent(
                     kind="step",
                     course_id=course.id,
-                    course_name=course.name,
-                    message="拉取课程文件列表...",
+                    course_name=cname,
+                    message="Fetching courseware list..." if is_en else "拉取课程文件列表...",
                     progress=prog_base + prog_span * 0.35,
                 )
             )
@@ -166,9 +322,10 @@ class CourseSyncer:
                 course,
                 files,
                 course_dir,
-                course_dir / "01_课件",
+                course_dir / layout.dir_files,
                 manifest,
                 options,
+                layout,
                 summary,
                 emit,
                 prog_base + prog_span * 0.35,
@@ -181,16 +338,29 @@ class CourseSyncer:
                 SyncEvent(
                     kind="step",
                     course_id=course.id,
-                    course_name=course.name,
-                    message="拉取课程作业详情与附件...",
+                    course_name=cname,
+                    message="Fetching assignments and attachments..." if is_en else "拉取课程作业详情与附件...",
                     progress=prog_base + prog_span * 0.78,
                 )
             )
-            hws = self.client.get_homeworks(course.id)
+            try:
+                hws = self.client.get_homeworks(course.id, lang=layout.lang)
+            except TypeError:
+                hws = self.client.get_homeworks(course.id)
             for hw in hws:
                 detail = self.client.get_homework_detail(hw)
                 hw_details.append(detail)
-            self._save_homeworks(course, hw_details, course_dir, course_dir / "02_作业", manifest, options, summary, emit)
+            self._save_homeworks(
+                course,
+                hw_details,
+                course_dir,
+                course_dir / layout.dir_homeworks,
+                manifest,
+                options,
+                layout,
+                summary,
+                emit,
+            )
 
         # 5. Discussions
         if options.include_discussions:
@@ -198,19 +368,20 @@ class CourseSyncer:
                 SyncEvent(
                     kind="step",
                     course_id=course.id,
-                    course_name=course.name,
-                    message="拉取课程讨论...",
+                    course_name=cname,
+                    message="Fetching discussions..." if is_en else "拉取课程讨论...",
                     progress=prog_base + prog_span * 0.92,
                 )
             )
             discussions = self.client.get_discussions(course.id)
             if discussions:
-                self._save_discussions(course, discussions, course_dir / "03_讨论与答疑")
+                self._save_discussions(course, discussions, course_dir / layout.dir_discussions, layout)
                 summary.discussions_saved += len(discussions)
 
         # 6. Auto-generate README.md & save manifest
-        self._write_course_readme(course, course_info, notices, files, hw_details, discussions, course_dir)
+        self._write_course_readme(course, course_info, notices, files, hw_details, discussions, course_dir, layout)
         manifest["last_synced_at"] = datetime.now().isoformat(timespec="seconds")
+        manifest["language"] = layout.lang
         manifest["course"] = course.to_dict()
         self._save_manifest(course_dir, manifest)
 
@@ -220,34 +391,64 @@ class CourseSyncer:
     # Section writers
     # ------------------------------------------------------------------
 
-    def _write_course_info(self, course: Course, info: CourseInfo, out_dir: Path) -> None:
+    def _write_course_info(self, course: Course, info: CourseInfo, out_dir: Path, layout: _Layout) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
-        lines = [
-            f"# {course.name} — 课程信息",
-            "",
-            f"> 同步时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} · 课号：`{course.course_number}-{course.course_index}`",
-            "",
-            "| 项目 | 内容 |",
-            "|---|---|",
-            f"| 课程名称 | {course.name} |",
-            f"| 英文名称 | {course.english_name or '—'} |",
-            f"| 学期 | {course.semester_id} |",
-            f"| 主讲教师 | {info.teacher or course.teacher_name or '—'} |",
-            f"| 学分 / 学时 | {info.credits or '—'} / {info.hours or '—'} |",
-            f"| 上课时间地点 | {course.time_location or '—'} |",
-            f"| Open Office Hour | {info.office_hour or '—'} |",
-            "",
-        ]
-        for heading, val in [
-            ("中文课程简介", info.description_zh),
-            ("英文课程简介", info.description_en),
-            ("进度安排", info.schedule),
-            ("考核方式", info.grading),
-            ("教材及参考书", info.textbooks),
-        ]:
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cname = course.display_name(layout.lang)
+
+        if layout.lang == "en":
+            lines = [
+                f"# {cname} — Course Information",
+                "",
+                f"> Synced at: {now_str} · Course No.: `{course.course_number}-{course.course_index}`",
+                "",
+                "| Field | Value |",
+                "|---|---|",
+                f"| Course Name (EN) | {course.english_name or course.name or '—'} |",
+                f"| Course Name (ZH) | {course.name or '—'} |",
+                f"| Semester | {course.semester_id} |",
+                f"| Instructor | {info.teacher or course.teacher_name or '—'} |",
+                f"| Credits / Hours | {info.credits or '—'} / {info.hours or '—'} |",
+                f"| Schedule & Location | {course.time_location or '—'} |",
+                f"| Open Office Hour | {info.office_hour or '—'} |",
+                "",
+            ]
+            sections = [
+                ("Course Description (English)", info.description_en),
+                ("Course Description (Chinese)", info.description_zh),
+                ("Course Schedule", info.schedule),
+                ("Assessment Methods", info.grading),
+                ("Textbooks & References", info.textbooks),
+            ]
+        else:
+            lines = [
+                f"# {cname} — 课程信息",
+                "",
+                f"> 同步时间：{now_str} · 课号：`{course.course_number}-{course.course_index}`",
+                "",
+                "| 项目 | 内容 |",
+                "|---|---|",
+                f"| 课程名称 | {course.name} |",
+                f"| 英文名称 | {course.english_name or '—'} |",
+                f"| 学期 | {course.semester_id} |",
+                f"| 主讲教师 | {info.teacher or course.teacher_name or '—'} |",
+                f"| 学分 / 学时 | {info.credits or '—'} / {info.hours or '—'} |",
+                f"| 上课时间地点 | {course.time_location or '—'} |",
+                f"| Open Office Hour | {info.office_hour or '—'} |",
+                "",
+            ]
+            sections = [
+                ("中文课程简介", info.description_zh),
+                ("英文课程简介", info.description_en),
+                ("进度安排", info.schedule),
+                ("考核方式", info.grading),
+                ("教材及参考书", info.textbooks),
+            ]
+
+        for heading, val in sections:
             if val:
                 lines.extend([f"## {heading}", "", val, ""])
-        (out_dir / "课程信息.md").write_text("\n".join(lines), encoding="utf-8")
+        (out_dir / layout.file_course_info).write_text("\n".join(lines), encoding="utf-8")
 
     def _save_notices(
         self,
@@ -257,34 +458,47 @@ class CourseSyncer:
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
+        layout: _Layout,
         summary: SyncSummary,
         emit: EventCallback,
     ) -> None:
+        is_en = layout.lang == "en"
+        cname = course.display_name(layout.lang)
         out_dir.mkdir(parents=True, exist_ok=True)
-        per_notice_dir = out_dir / "公告"
-        media_dir = out_dir / "公告附件与图片"
+        per_notice_dir = out_dir / layout.dir_notices
+        media_dir = out_dir / layout.dir_notice_media
         per_notice_dir.mkdir(parents=True, exist_ok=True)
         dl_records = manifest.setdefault("downloads", {})
 
-        combined: list[str] = [
-            f"# {course.name} — 课程公告汇总（共 {len(notices)} 条）",
-            "",
-            f"> 同步时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-            "",
-        ]
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        combined: list[str] = (
+            [
+                f"# {cname} — Course Notices ({len(notices)} total)",
+                "",
+                f"> Synced at: {now_str}",
+                "",
+            ]
+            if is_en
+            else [
+                f"# {cname} — 课程公告汇总（共 {len(notices)} 条）",
+                "",
+                f"> 同步时间：{now_str}",
+                "",
+            ]
+        )
 
         for idx, n in enumerate(notices, 1):
             date_prefix = (n.publish_time or "")[:10] or f"{idx:02d}"
             stem = sanitize_filename(f"{date_prefix}_{n.title}", fallback=f"notice_{idx}")
             local_md = n.content_markdown
-            local_media_links: list[str] = []
+            local_media_links: list[tuple[str, str]] = []
 
             # Download embedded images and rewrite links to local relative paths
             for img_idx, img_url in enumerate(n.embedded_image_urls, 1):
                 if img_url.startswith("data:"):
                     continue
                 key = f"notice_img:{n.id}:{img_idx}"
-                preferred = f"{stem}_图{img_idx}"
+                preferred = f"{stem}_{layout.img_suffix}{img_idx}"
                 saved_path = self._download_cached(
                     key=key,
                     url=img_url,
@@ -293,15 +507,16 @@ class CourseSyncer:
                     preferred_filename=preferred,
                     manifest_downloads=dl_records,
                     options=options,
+                    layout=layout,
                     summary=summary,
                     emit=emit,
                     course=course,
-                    label=f"公告图片: {n.title}",
+                    label=(f"Notice image: {n.title}" if is_en else f"公告图片: {n.title}"),
                     is_attachment=True,
                 )
                 if saved_path:
-                    rel_from_notice = f"../公告附件与图片/{saved_path.name}"
-                    rel_from_summary = f"公告附件与图片/{saved_path.name}"
+                    rel_from_notice = f"../{layout.dir_notice_media}/{saved_path.name}"
+                    rel_from_summary = f"{layout.dir_notice_media}/{saved_path.name}"
                     local_md = local_md.replace(img_url, rel_from_notice)
                     local_media_links.append((saved_path.name, rel_from_summary))
 
@@ -317,27 +532,41 @@ class CourseSyncer:
                     preferred_filename=f"{stem}_{n.attachment_name}",
                     manifest_downloads=dl_records,
                     options=options,
+                    layout=layout,
                     summary=summary,
                     emit=emit,
                     course=course,
-                    label=f"公告附件: {n.attachment_name}",
+                    label=(f"Notice attachment: {n.attachment_name}" if is_en else f"公告附件: {n.attachment_name}"),
                     is_attachment=True,
                 )
                 if saved_att:
-                    att_rel_summary = f"公告附件与图片/{saved_att.name}"
+                    att_rel_summary = f"{layout.dir_notice_media}/{saved_att.name}"
 
             # Write individual notice markdown
-            item_lines = [
-                f"# {n.title}",
-                "",
-                f"- **发布者**：{n.publisher or '—'}",
-                f"- **发布时间**：{n.publish_time or '—'}",
-                "",
-                local_md or "*（无正文内容）*",
-                "",
-            ]
-            if att_rel_summary:
-                item_lines.append(f"- **公告附件**：[{n.attachment_name}](../{att_rel_summary})")
+            if is_en:
+                item_lines = [
+                    f"# {n.title}",
+                    "",
+                    f"- **Publisher**: {n.publisher or '—'}",
+                    f"- **Published at**: {n.publish_time or '—'}",
+                    "",
+                    local_md or "*(No body text)*",
+                    "",
+                ]
+                if att_rel_summary:
+                    item_lines.append(f"- **Attachment**: [{n.attachment_name}](../{att_rel_summary})")
+            else:
+                item_lines = [
+                    f"# {n.title}",
+                    "",
+                    f"- **发布者**：{n.publisher or '—'}",
+                    f"- **发布时间**：{n.publish_time or '—'}",
+                    "",
+                    local_md or "*（无正文内容）*",
+                    "",
+                ]
+                if att_rel_summary:
+                    item_lines.append(f"- **公告附件**：[{n.attachment_name}](../{att_rel_summary})")
             (per_notice_dir / f"{stem}.md").write_text("\n".join(item_lines), encoding="utf-8")
 
             # Append to combined markdown
@@ -345,21 +574,35 @@ class CourseSyncer:
             for img_idx, img_url in enumerate(n.embedded_image_urls, 1):
                 if img_idx - 1 < len(local_media_links):
                     summary_md = summary_md.replace(img_url, local_media_links[img_idx - 1][1])
-            combined.extend(
-                [
-                    f"## {idx}. {n.title}",
-                    "",
-                    f"- **发布者 / 时间**：{n.publisher or '—'} · `{n.publish_time or '—'}`",
-                    "",
-                    summary_md or "*（无正文内容）*",
-                    "",
-                ]
-            )
-            if att_rel_summary:
-                combined.extend([f"- **公告附件**：[{n.attachment_name}]({att_rel_summary})", ""])
+            if is_en:
+                combined.extend(
+                    [
+                        f"## {idx}. {n.title}",
+                        "",
+                        f"- **Publisher / Time**: {n.publisher or '—'} · `{n.publish_time or '—'}`",
+                        "",
+                        summary_md or "*(No body text)*",
+                        "",
+                    ]
+                )
+                if att_rel_summary:
+                    combined.extend([f"- **Attachment**: [{n.attachment_name}]({att_rel_summary})", ""])
+            else:
+                combined.extend(
+                    [
+                        f"## {idx}. {n.title}",
+                        "",
+                        f"- **发布者 / 时间**：{n.publisher or '—'} · `{n.publish_time or '—'}`",
+                        "",
+                        summary_md or "*（无正文内容）*",
+                        "",
+                    ]
+                )
+                if att_rel_summary:
+                    combined.extend([f"- **公告附件**：[{n.attachment_name}]({att_rel_summary})", ""])
             summary.notices_saved += 1
 
-        (out_dir / "公告汇总.md").write_text("\n".join(combined), encoding="utf-8")
+        (out_dir / layout.file_notices_summary).write_text("\n".join(combined), encoding="utf-8")
 
     def _save_files(
         self,
@@ -369,18 +612,21 @@ class CourseSyncer:
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
+        layout: _Layout,
         summary: SyncSummary,
         emit: EventCallback,
         prog_base: float,
         prog_span: float,
     ) -> None:
+        is_en = layout.lang == "en"
+        cname = course.display_name(layout.lang)
         out_dir.mkdir(parents=True, exist_ok=True)
         dl_records = manifest.setdefault("downloads", {})
         total = max(len(files), 1)
         max_bytes = options.max_file_size_mb * 1024 * 1024 if options.max_file_size_mb > 0 else 0
 
         for idx, cf in enumerate(files):
-            cat_dir = out_dir / sanitize_filename(cf.category_title or "课件")
+            cat_dir = out_dir / self._localize_category(cf.category_title, layout)
             key = f"file:{cf.file_id}"
             label = f"{cf.title}.{cf.file_type}" if cf.file_type and not cf.title.endswith(f".{cf.file_type}") else cf.title
 
@@ -390,9 +636,13 @@ class CourseSyncer:
                     SyncEvent(
                         kind="file_skip",
                         course_id=course.id,
-                        course_name=course.name,
+                        course_name=cname,
                         item=label,
-                        message=f"跳过超大文件（超过 {options.max_file_size_mb} MB 限制）：{label}",
+                        message=(
+                            f"Skipped oversized file (> {options.max_file_size_mb} MB): {label}"
+                            if is_en
+                            else f"跳过超大文件（超过 {options.max_file_size_mb} MB 限制）：{label}"
+                        ),
                         progress=prog_base + prog_span * ((idx + 1) / total),
                     )
                 )
@@ -409,9 +659,9 @@ class CourseSyncer:
                         SyncEvent(
                             kind="file_skip",
                             course_id=course.id,
-                            course_name=course.name,
+                            course_name=cname,
                             item=old_path.name,
-                            message=f"已存在跳过：{old_path.name}",
+                            message=(f"Skipped existing: {old_path.name}" if is_en else f"已存在跳过：{old_path.name}"),
                             progress=prog_base + prog_span * ((idx + 1) / total),
                         )
                     )
@@ -421,9 +671,13 @@ class CourseSyncer:
                 SyncEvent(
                     kind="file_start",
                     course_id=course.id,
-                    course_name=course.name,
+                    course_name=cname,
                     item=label,
-                    message=f"下载课件 ({idx + 1}/{len(files)})：{label}",
+                    message=(
+                        f"Downloading file ({idx + 1}/{len(files)}): {label}"
+                        if is_en
+                        else f"下载课件 ({idx + 1}/{len(files)})：{label}"
+                    ),
                     progress=prog_base + prog_span * (idx / total),
                     bytes_total=cf.size_bytes,
                 )
@@ -435,9 +689,9 @@ class CourseSyncer:
                     SyncEvent(
                         kind="file_progress",
                         course_id=course.id,
-                        course_name=course.name,
+                        course_name=cname,
                         item=_label,
-                        message=f"下载中：{_label}",
+                        message=(f"Downloading: {_label}" if is_en else f"下载中：{_label}"),
                         progress=prog_base + prog_span * ((_idx + frac) / total),
                         bytes_done=done,
                         bytes_total=total_b or cf.size_bytes,
@@ -464,18 +718,26 @@ class CourseSyncer:
                     SyncEvent(
                         kind="file_done",
                         course_id=course.id,
-                        course_name=course.name,
+                        course_name=cname,
                         item=saved_path.name,
-                        message=f"已下载：{saved_path.name} ({size_written / 1024 / 1024:.2f} MB)",
+                        message=(
+                            f"Downloaded: {saved_path.name} ({size_written / 1024 / 1024:.2f} MB)"
+                            if is_en
+                            else f"已下载：{saved_path.name} ({size_written / 1024 / 1024:.2f} MB)"
+                        ),
                         progress=prog_base + prog_span * ((idx + 1) / total),
                         bytes_done=size_written,
                         bytes_total=size_written,
                     )
                 )
             except Exception as exc:
-                msg = f"[{course.name}] 课件下载失败 ({label}): {exc}"
+                msg = (
+                    f"[{cname}] File download failed ({label}): {exc}"
+                    if is_en
+                    else f"[{cname}] 课件下载失败 ({label}): {exc}"
+                )
                 summary.errors.append(msg)
-                emit(SyncEvent(kind="warn", course_id=course.id, course_name=course.name, item=label, message=msg))
+                emit(SyncEvent(kind="warn", course_id=course.id, course_name=cname, item=label, message=msg))
 
     def _save_homeworks(
         self,
@@ -485,9 +747,11 @@ class CourseSyncer:
         out_dir: Path,
         manifest: dict,
         options: SyncOptions,
+        layout: _Layout,
         summary: SyncSummary,
         emit: EventCallback,
     ) -> None:
+        is_en = layout.lang == "en"
         out_dir.mkdir(parents=True, exist_ok=True)
         dl_records = manifest.setdefault("downloads", {})
 
@@ -503,18 +767,19 @@ class CourseSyncer:
                     key=f"hw_att:{hw.id}:{a_idx}",
                     url=att.url,
                     course_dir=course_dir,
-                    dest_dir=hw_dir / "题目附件",
+                    dest_dir=hw_dir / layout.dir_hw_attachments,
                     preferred_filename=att.name if att.name != "attachment" else None,
                     manifest_downloads=dl_records,
                     options=options,
+                    layout=layout,
                     summary=summary,
                     emit=emit,
                     course=course,
-                    label=f"作业附件: {att.name}",
+                    label=(f"Assignment attachment: {att.name}" if is_en else f"作业附件: {att.name}"),
                     is_attachment=True,
                 )
                 if saved:
-                    saved_att_links.append((saved.name, f"题目附件/{saved.name}"))
+                    saved_att_links.append((saved.name, f"{layout.dir_hw_attachments}/{saved.name}"))
 
             saved_sub_links: list[tuple[str, str]] = []
             if options.include_submitted_files:
@@ -523,18 +788,23 @@ class CourseSyncer:
                         key=f"hw_sub:{hw.id}:{s_idx}",
                         url=att.url,
                         course_dir=course_dir,
-                        dest_dir=hw_dir / "我的提交",
+                        dest_dir=hw_dir / layout.dir_hw_submissions,
                         preferred_filename=hw.submitted_filename or (att.name if att.name != "attachment" else None),
                         manifest_downloads=dl_records,
                         options=options,
+                        layout=layout,
                         summary=summary,
                         emit=emit,
                         course=course,
-                        label=f"已提交文件: {hw.submitted_filename or att.name}",
+                        label=(
+                            f"Submitted file: {hw.submitted_filename or att.name}"
+                            if is_en
+                            else f"已提交文件: {hw.submitted_filename or att.name}"
+                        ),
                         is_attachment=True,
                     )
                     if saved:
-                        saved_sub_links.append((saved.name, f"我的提交/{saved.name}"))
+                        saved_sub_links.append((saved.name, f"{layout.dir_hw_submissions}/{saved.name}"))
 
             saved_ans_links: list[tuple[str, str]] = []
             for ans_idx, att in enumerate(d.answer_attachments + d.grade_attachments, 1):
@@ -542,79 +812,128 @@ class CourseSyncer:
                     key=f"hw_ans:{hw.id}:{ans_idx}",
                     url=att.url,
                     course_dir=course_dir,
-                    dest_dir=hw_dir / "答案与批改",
+                    dest_dir=hw_dir / layout.dir_hw_answers,
                     preferred_filename=att.name if att.name != "attachment" else None,
                     manifest_downloads=dl_records,
                     options=options,
+                    layout=layout,
                     summary=summary,
                     emit=emit,
                     course=course,
-                    label=f"答案/批改附件: {att.name}",
+                    label=(f"Answer/grading attachment: {att.name}" if is_en else f"答案/批改附件: {att.name}"),
                     is_attachment=True,
                 )
                 if saved:
-                    saved_ans_links.append((saved.name, f"答案与批改/{saved.name}"))
+                    saved_ans_links.append((saved.name, f"{layout.dir_hw_answers}/{saved.name}"))
 
-            status_cn = {"unsubmitted": "未提交", "submitted": "已提交未批改", "graded": "已批改"}.get(
-                hw.status, hw.status
-            )
-            lines = [
-                f"# {hw.title}",
-                "",
-                "| 项目 | 内容 |",
-                "|---|---|",
-                f"| 状态 | {status_cn} |",
-                f"| 完成方式 | {hw.completion_mode or '—'} |",
-                f"| 生效时间 | {hw.start_time or '—'} |",
-                f"| 截止时间 | {hw.deadline or '—'} |",
-                f"| 补交截止 | {hw.late_deadline or '—'} |",
-                f"| 提交时间 | {hw.submit_time or '—'} |",
-                f"| 成绩 / 等级 | {hw.grade or hw.grade_level or '—'} |",
-                "",
-                "## 作业说明",
-                "",
-                d.description_markdown or "*（网络学堂正文为空，请查看题目附件）*",
-                "",
-            ]
-            if saved_att_links:
-                lines.append("## 题目附件")
-                lines.append("")
-                for name, rel in saved_att_links:
-                    lines.append(f"- [{name}]({rel})")
-                lines.append("")
-            if saved_sub_links:
-                lines.append("## 我的提交")
-                lines.append("")
-                for name, rel in saved_sub_links:
-                    lines.append(f"- [{name}]({rel})")
-                lines.append("")
-            if d.answer_description or hw.grade_comment or saved_ans_links:
-                lines.append("## 答案与批改")
-                lines.append("")
-                if d.answer_description:
-                    lines.extend([d.answer_description, ""])
-                if hw.grade_comment:
-                    lines.extend([f"**教师评语**：{hw.grade_comment}", ""])
-                for name, rel in saved_ans_links:
-                    lines.append(f"- [{name}]({rel})")
-                lines.append("")
+            if is_en:
+                status_lbl = {"unsubmitted": "Unsubmitted", "submitted": "Submitted", "graded": "Graded"}.get(
+                    hw.status, hw.status
+                )
+                lines = [
+                    f"# {hw.title}",
+                    "",
+                    "| Field | Value |",
+                    "|---|---|",
+                    f"| Status | {status_lbl} |",
+                    f"| Type | {hw.completion_mode or '—'} |",
+                    f"| Open Time | {hw.start_time or '—'} |",
+                    f"| Deadline | {hw.deadline or '—'} |",
+                    f"| Late Deadline | {hw.late_deadline or '—'} |",
+                    f"| Submitted At | {hw.submit_time or '—'} |",
+                    f"| Grade / Level | {hw.grade or hw.grade_level or '—'} |",
+                    "",
+                    "## Description",
+                    "",
+                    d.description_markdown or "*(No inline text; please check attachments)*",
+                    "",
+                ]
+                if saved_att_links:
+                    lines.extend(["## Attachments", ""])
+                    for name, rel in saved_att_links:
+                        lines.append(f"- [{name}]({rel})")
+                    lines.append("")
+                if saved_sub_links:
+                    lines.extend(["## My Submissions", ""])
+                    for name, rel in saved_sub_links:
+                        lines.append(f"- [{name}]({rel})")
+                    lines.append("")
+                if d.answer_description or hw.grade_comment or saved_ans_links:
+                    lines.extend(["## Answers & Grading", ""])
+                    if d.answer_description:
+                        lines.extend([d.answer_description, ""])
+                    if hw.grade_comment:
+                        lines.extend([f"**Instructor Comment**: {hw.grade_comment}", ""])
+                    for name, rel in saved_ans_links:
+                        lines.append(f"- [{name}]({rel})")
+                    lines.append("")
+            else:
+                status_cn = {"unsubmitted": "未提交", "submitted": "已提交未批改", "graded": "已批改"}.get(
+                    hw.status, hw.status
+                )
+                lines = [
+                    f"# {hw.title}",
+                    "",
+                    "| 项目 | 内容 |",
+                    "|---|---|",
+                    f"| 状态 | {status_cn} |",
+                    f"| 完成方式 | {hw.completion_mode or '—'} |",
+                    f"| 生效时间 | {hw.start_time or '—'} |",
+                    f"| 截止时间 | {hw.deadline or '—'} |",
+                    f"| 补交截止 | {hw.late_deadline or '—'} |",
+                    f"| 提交时间 | {hw.submit_time or '—'} |",
+                    f"| 成绩 / 等级 | {hw.grade or hw.grade_level or '—'} |",
+                    "",
+                    "## 作业说明",
+                    "",
+                    d.description_markdown or "*（网络学堂正文为空，请查看题目附件）*",
+                    "",
+                ]
+                if saved_att_links:
+                    lines.extend(["## 题目附件", ""])
+                    for name, rel in saved_att_links:
+                        lines.append(f"- [{name}]({rel})")
+                    lines.append("")
+                if saved_sub_links:
+                    lines.extend(["## 我的提交", ""])
+                    for name, rel in saved_sub_links:
+                        lines.append(f"- [{name}]({rel})")
+                    lines.append("")
+                if d.answer_description or hw.grade_comment or saved_ans_links:
+                    lines.extend(["## 答案与批改", ""])
+                    if d.answer_description:
+                        lines.extend([d.answer_description, ""])
+                    if hw.grade_comment:
+                        lines.extend([f"**教师评语**：{hw.grade_comment}", ""])
+                    for name, rel in saved_ans_links:
+                        lines.append(f"- [{name}]({rel})")
+                    lines.append("")
 
-            (hw_dir / "作业详情.md").write_text("\n".join(lines), encoding="utf-8")
+            (hw_dir / layout.file_hw_detail).write_text("\n".join(lines), encoding="utf-8")
             summary.homeworks_saved += 1
 
-    def _save_discussions(self, course: Course, discussions: list[Discussion], out_dir: Path) -> None:
+    def _save_discussions(self, course: Course, discussions: list[Discussion], out_dir: Path, layout: _Layout) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
-        lines = [
-            f"# {course.name} — 课程讨论列表（共 {len(discussions)} 条）",
-            "",
-            "| 标题 | 发帖人 | 发布时间 | 回复 / 浏览 | 最后回复 |",
-            "|---|---|---|---:|---|",
-        ]
+        cname = course.display_name(layout.lang)
+        if layout.lang == "en":
+            lines = [
+                f"# {cname} — Course Discussions ({len(discussions)} total)",
+                "",
+                "| Title | Author | Posted At | Replies / Views | Last Reply |",
+                "|---|---|---|---:|---|",
+            ]
+        else:
+            lines = [
+                f"# {cname} — 课程讨论列表（共 {len(discussions)} 条）",
+                "",
+                "| 标题 | 发帖人 | 发布时间 | 回复 / 浏览 | 最后回复 |",
+                "|---|---|---|---:|---|",
+            ]
         for d in discussions:
             lines.append(
                 f"| {d.title} | {d.author} | {d.publish_time} | {d.reply_count} / {d.visit_count} | {d.last_reply_time} |"
             )
-        (out_dir / "讨论汇总.md").write_text("\n".join(lines), encoding="utf-8")
+        (out_dir / layout.file_discussions_summary).write_text("\n".join(lines), encoding="utf-8")
 
     def _write_course_readme(
         self,
@@ -625,40 +944,79 @@ class CourseSyncer:
         hw_details: list[HomeworkDetail],
         discussions: list[Discussion],
         course_dir: Path,
+        layout: _Layout,
     ) -> None:
-        lines = [
-            f"# {course.name}（{course.course_number}-{course.course_index}）",
-            "",
-            f"> 学期：`{course.semester_id}` · 教师：{course.teacher_name or (info.teacher if info else '—')} · "
-            f"同步时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-            "",
-            f"- 上课时间地点：{course.time_location or '—'}",
-            f"- 已同步内容：{len(notices)} 条公告 · {len(files)} 份课件 · {len(hw_details)} 次作业 · {len(discussions)} 条讨论",
-            "",
-            "## 目录导航",
-            "",
-            "- `00_课程信息与公告/`：课程信息、公告全文与内嵌图片/附件",
-            "- `01_课件/`：按网络学堂分类整理的原始课件文件",
-            "- `02_作业/`：每次作业的题目说明、题目附件、本人提交及批改记录",
-            "- `03_讨论与答疑/`：课程讨论区归档（如有帖子）",
-            "",
-        ]
-        if hw_details:
-            lines.extend(
-                [
-                    "## 作业一览",
-                    "",
-                    "| 序号 | 作业题目 | 状态 | 截止时间 |",
-                    "|---:|---|---|---|",
-                ]
-            )
-            status_map = {"unsubmitted": "未提交", "submitted": "已提交", "graded": "已批改"}
-            for idx, d in enumerate(hw_details, 1):
-                hw = d.homework
-                lines.append(
-                    f"| {hw.index or idx} | {hw.title} | {status_map.get(hw.status, hw.status)} | {hw.deadline or '—'} |"
+        cname = course.display_name(layout.lang)
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        teacher = course.teacher_name or (info.teacher if info else "—")
+
+        if layout.lang == "en":
+            lines = [
+                f"# {cname} ({course.course_number}-{course.course_index})",
+                "",
+                f"> Semester: `{course.semester_id}` · Instructor: {teacher} · Synced at: {now_str}",
+                "",
+                f"- Chinese Name: {course.name or '—'}",
+                f"- Schedule & Location: {course.time_location or '—'}",
+                f"- Synced Content: {len(notices)} notice(s) · {len(files)} file(s) · {len(hw_details)} assignment(s) · {len(discussions)} discussion(s)",
+                "",
+                "## Directory Structure",
+                "",
+                f"- `{layout.dir_info_notices}/`: Course info, notices, embedded images, and attachments",
+                f"- `{layout.dir_files}/`: Original courseware files grouped by category",
+                f"- `{layout.dir_homeworks}/`: Assignment details, attachments, submissions, and grading",
+                f"- `{layout.dir_discussions}/`: Course discussion archive (when available)",
+                "",
+            ]
+            if hw_details:
+                lines.extend(
+                    [
+                        "## Assignments Overview",
+                        "",
+                        "| # | Title | Status | Deadline |",
+                        "|---:|---|---|---|",
+                    ]
                 )
-            lines.append("")
+                status_map = {"unsubmitted": "Unsubmitted", "submitted": "Submitted", "graded": "Graded"}
+                for idx, d in enumerate(hw_details, 1):
+                    hw = d.homework
+                    lines.append(
+                        f"| {hw.index or idx} | {hw.title} | {status_map.get(hw.status, hw.status)} | {hw.deadline or '—'} |"
+                    )
+                lines.append("")
+        else:
+            lines = [
+                f"# {cname}（{course.course_number}-{course.course_index}）",
+                "",
+                f"> 学期：`{course.semester_id}` · 教师：{teacher} · 同步时间：{now_str}",
+                "",
+                f"- 上课时间地点：{course.time_location or '—'}",
+                f"- 已同步内容：{len(notices)} 条公告 · {len(files)} 份课件 · {len(hw_details)} 次作业 · {len(discussions)} 条讨论",
+                "",
+                "## 目录导航",
+                "",
+                f"- `{layout.dir_info_notices}/`：课程信息、公告全文与内嵌图片/附件",
+                f"- `{layout.dir_files}/`：按网络学堂分类整理的原始课件文件",
+                f"- `{layout.dir_homeworks}/`：每次作业的题目说明、题目附件、本人提交及批改记录",
+                f"- `{layout.dir_discussions}/`：课程讨论区归档（如有帖子）",
+                "",
+            ]
+            if hw_details:
+                lines.extend(
+                    [
+                        "## 作业一览",
+                        "",
+                        "| 序号 | 作业题目 | 状态 | 截止时间 |",
+                        "|---:|---|---|---|",
+                    ]
+                )
+                status_map = {"unsubmitted": "未提交", "submitted": "已提交", "graded": "已批改"}
+                for idx, d in enumerate(hw_details, 1):
+                    hw = d.homework
+                    lines.append(
+                        f"| {hw.index or idx} | {hw.title} | {status_map.get(hw.status, hw.status)} | {hw.deadline or '—'} |"
+                    )
+                lines.append("")
 
         (course_dir / "README.md").write_text("\n".join(lines), encoding="utf-8")
 
@@ -676,7 +1034,7 @@ class CourseSyncer:
             return p
         # Backward compatibility when a previously archived course directory was moved
         parts = p.parts
-        for marker in ("00_课程信息与公告", "01_课件", "02_作业", "03_讨论与答疑"):
+        for marker in _ALL_SECTION_MARKERS:
             if marker in parts:
                 idx = parts.index(marker)
                 candidate = course_dir.joinpath(*parts[idx:])
@@ -699,12 +1057,15 @@ class CourseSyncer:
         preferred_filename: str | None,
         manifest_downloads: dict,
         options: SyncOptions,
+        layout: _Layout,
         summary: SyncSummary,
         emit: EventCallback,
         course: Course,
         label: str,
         is_attachment: bool = False,
     ) -> Path | None:
+        is_en = layout.lang == "en"
+        cname = course.display_name(layout.lang)
         existing = manifest_downloads.get(key)
         if options.skip_existing and existing:
             p = self._resolve_manifest_path(course_dir, str(existing.get("path", "")))
@@ -724,18 +1085,26 @@ class CourseSyncer:
                 SyncEvent(
                     kind="file_done",
                     course_id=course.id,
-                    course_name=course.name,
+                    course_name=cname,
                     item=saved_path.name,
-                    message=f"已下载 {label} -> {saved_path.name}",
+                    message=(
+                        f"Downloaded {label} -> {saved_path.name}"
+                        if is_en
+                        else f"已下载 {label} -> {saved_path.name}"
+                    ),
                     bytes_done=size_written,
                     bytes_total=size_written,
                 )
             )
             return saved_path
         except Exception as exc:
-            msg = f"[{course.name}] 下载失败 ({label}): {exc}"
+            msg = (
+                f"[{cname}] Download failed ({label}): {exc}"
+                if is_en
+                else f"[{cname}] 下载失败 ({label}): {exc}"
+            )
             summary.errors.append(msg)
-            emit(SyncEvent(kind="warn", course_id=course.id, course_name=course.name, item=label, message=msg))
+            emit(SyncEvent(kind="warn", course_id=course.id, course_name=cname, item=label, message=msg))
             return None
 
     def _load_manifest(self, course_dir: Path) -> dict:

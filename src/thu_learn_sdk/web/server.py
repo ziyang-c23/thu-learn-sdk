@@ -78,7 +78,7 @@ class AppState:
 
         def _worker() -> None:
             try:
-                all_courses = self.client.get_courses(semester_id=semester_id)
+                all_courses = self.client.get_courses(semester_id=semester_id, lang=options.language)
                 id_set = set(course_ids)
                 selected = [c for c in all_courses if c.id in id_set] if id_set else all_courses
                 if not selected:
@@ -193,13 +193,15 @@ class LearnRequestHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/semesters":
-                sems = state.client.get_semesters()
+                lang = (qs.get("lang") or ["zh"])[0]
+                sems = state.client.get_semesters(lang=lang)
                 self._send_json({"ok": True, "semesters": [s.to_dict() for s in sems]})
                 return
 
             if path == "/api/courses":
                 sem = (qs.get("semester") or [None])[0]
-                courses = state.client.get_courses(semester_id=sem)
+                lang = (qs.get("lang") or ["zh"])[0]
+                courses = state.client.get_courses(semester_id=sem, lang=lang)
                 self._send_json({"ok": True, "courses": [c.to_dict() for c in courses]})
                 return
 
@@ -306,6 +308,7 @@ class LearnRequestHandler(BaseHTTPRequestHandler):
                     skip_existing=bool(body.get("skip_existing", True)),
                     max_file_size_mb=int(body.get("max_file_size_mb") or 0),
                     flat_output=bool(body.get("flat_output", False)),
+                    language=str(body.get("language") or "zh"),
                 )
                 job = state.start_sync_job(
                     semester_id=body.get("semester_id"),

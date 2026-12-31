@@ -204,10 +204,29 @@ def parse_course_info_html(course_id: str, page_html: str) -> dict[str, str]:
         "Open Office Hour",
         "成绩评定标准",
         "教师教学特色",
+        # English learn2018 headings
+        "Description in Chinese",
+        "Description in English",
+        "Course Schedule",
+        "Assessment Methods",
+        "Assessment Methods*",
+        "Textbook and Reference Book",
+        "Textbook",
+        "Reference Book",
+        "Course Work Evaluation Standards",
+        "Teaching Features",
+        "Course key information",
     ]
-    stop_markers = {"问题反馈邮箱", "版权所有 © 清华大学", "服务热线"}
+    stop_markers = {
+        "问题反馈邮箱",
+        "版权所有 © 清华大学",
+        "服务热线",
+        "Official WeChat",
+        "Copyright © Tsinghua",
+        "Service Hotline",
+    }
 
-    # Capture compact metadata table rows via regex on raw HTML
+        # Capture compact metadata table rows via regex on raw HTML
     for m in re.finditer(
         r"<t[hd][^>]*>(.*?)</t[hd]>\s*<td[^>]*>(.*?)</td>",
         page_html,
@@ -215,9 +234,9 @@ def parse_course_info_html(course_id: str, page_html: str) -> dict[str, str]:
     ):
         k, _ = html_to_markdown(m.group(1))
         v, _ = html_to_markdown(m.group(2))
-        k = k.strip(" ：:|")
+        k = k.strip(" ：:|*")
         v = v.strip(" |")
-        if k and len(k) <= 20 and v:
+        if k and len(k) <= 40 and v:
             sections[k] = v
 
     # Capture long narrative sections by heading positions
@@ -230,7 +249,7 @@ def parse_course_info_html(course_id: str, page_html: str) -> dict[str, str]:
         if clean_line in known_headers:
             if current_key and buf:
                 sections[current_key] = "\n\n".join(buf).strip()
-            current_key = clean_line
+            current_key = clean_line.rstrip("*")
             buf = []
         elif current_key:
             buf.append(line)
@@ -243,8 +262,9 @@ def parse_course_info_html(course_id: str, page_html: str) -> dict[str, str]:
 
 def parse_homework_detail_html(page_html: str) -> dict[str, object]:
     """Extract description, answer notes, attachments, and embedded images from viewZy/viewTj/viewCj."""
-    # Extract labelled blocks inside the homework detail page.
-    # learn2018 wraps sections in <div class="boxdetail"> or <div class="list ..."> with titles.
+    # Strip HTML comments first so developer comments like <!--作业附件--> never confuse section detection.
+    clean_html = re.sub(r"<!--.*?-->", "", page_html, flags=re.DOTALL)
+
     attachments: list[dict[str, str]] = []
     submitted_attachments: list[dict[str, str]] = []
     answer_attachments: list[dict[str, str]] = []
@@ -253,15 +273,17 @@ def parse_homework_detail_html(page_html: str) -> dict[str, object]:
     # Locate all direct downloadFile links with surrounding context
     for m in re.finditer(
         r'<a[^>]+href=["\']([^"\']*?/b/wlxt/kczy/zy/student/downloadFile/[^"\']+)["\'][^>]*>(.*?)</a>',
-        page_html,
+        clean_html,
         flags=re.IGNORECASE | re.DOTALL,
     ):
         href = urljoin(LEARN_ORIGIN, html.unescape(m.group(1)))
         if "openNewWindow" in href:
             continue
         link_text, _ = html_to_markdown(m.group(2))
-        # Inspect preceding 600 chars to recover filename & section bucket
-        prefix = page_html[max(0, m.start() - 800) : m.start()]
+        # Inspect preceding 800 chars for the nearby filename anchor,
+        # and full preceding HTML for the nearest enclosing section heading.
+        prefix = clean_html[max(0, m.start() - 800) : m.start()]
+        before = clean_html[: m.start()]
         # Try finding filename in preceding anchor or text
         name_match = re.findall(
             r'openNewWindow[^>]*>(.*?)</a>',
@@ -271,17 +293,32 @@ def parse_homework_detail_html(page_html: str) -> dict[str, object]:
         fname = ""
         if name_match:
             fname, _ = html_to_markdown(name_match[-1])
-        if not fname or fname in ("下载", "预览"):
-            fname = link_text if link_text and link_text not in ("下载", "预览") else "attachment"
+        if not fname or fname in ("下载", "预览", "Download", "Preview"):
+            fname = link_text if link_text and link_text not in ("下载", "预览", "Download", "Preview") else "attachment"
         fname = fname.strip()
 
         item = {"name": fname, "url": href}
-        # Classify by nearest preceding heading marker (avoid matching "作业附件" inside "上交作业附件")
-        hw_matches = [hm.start() for hm in re.finditer(r"(?<!上交)作业附件", prefix)]
+        # Classify by nearest preceding heading marker (supports both zh_CN & en_US pages)
+        hw_matches = [
+            hm.start()
+            for hm in re.finditer(r"(?<!上交)作业附件|Contents and Requirements|>\s*Description\s*<", before, re.IGNORECASE)
+        ]
+        sub_matches = [
+            sm.start()
+            for sm in re.finditer(r"上交作业附件|本人提交|My coursework submitted", before, re.IGNORECASE)
+        ]
+        ans_matches = [
+            am.start()
+            for am in re.finditer(r"答案附件|>\s*ANS\s*<", before, re.IGNORECASE)
+        ]
+        grade_matches = [
+            gm.start()
+            for gm in re.finditer(r"批阅附件|评语附件|Grading|Evaluation", before, re.IGNORECASE)
+        ]
         markers = [
-            ("grade", max(prefix.rfind("批阅附件"), prefix.rfind("评语附件"))),
-            ("answer", prefix.rfind("答案附件")),
-            ("submitted", max(prefix.rfind("上交作业附件"), prefix.rfind("本人提交"))),
+            ("grade", grade_matches[-1] if grade_matches else -1),
+            ("answer", ans_matches[-1] if ans_matches else -1),
+            ("submitted", sub_matches[-1] if sub_matches else -1),
             ("homework", hw_matches[-1] if hw_matches else -1),
         ]
         bucket, pos = max(markers, key=lambda x: x[1])
@@ -296,13 +333,10 @@ def parse_homework_detail_html(page_html: str) -> dict[str, object]:
         else:
             attachments.append(item)
 
-    # Strip HTML comments before matching section boundaries so <!--...--> never leaks
-    clean_html = re.sub(r"<!--.*?-->", "", page_html, flags=re.DOTALL)
-
-    # Extract description text between 作业说明 and 作业附件 (or 答案说明)
+    # Extract description text between 作业说明/Description and 作业附件/Attach./答案说明/ANS/发布对象/Assign to
     desc_html = ""
     m_desc = re.search(
-        r">\s*作业说明\s*</[^>]+>(.*?)(?:>\s*作业附件\s*<|>\s*答案说明\s*<|>\s*发布对象\s*<)",
+        r">\s*(?:作业说明|Description)\s*</[^>]+>(.*?)(?:>\s*(?:作业附件|Attach\.?|答案说明|ANS|发布对象|Assign to)\s*<)",
         clean_html,
         flags=re.IGNORECASE | re.DOTALL,
     )
@@ -311,7 +345,7 @@ def parse_homework_detail_html(page_html: str) -> dict[str, object]:
 
     ans_html = ""
     m_ans = re.search(
-        r">\s*答案说明\s*</[^>]+>(.*?)(?:>\s*答案附件\s*<|>\s*发布对象\s*<|>\s*本人提交)",
+        r">\s*(?:答案说明|ANS)\s*</[^>]+>(.*?)(?:>\s*(?:答案附件|Attach\.?|发布对象|Assign to)\s*<|本人提交|My coursework submitted)",
         clean_html,
         flags=re.IGNORECASE | re.DOTALL,
     )

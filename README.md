@@ -11,6 +11,7 @@
   1. **一键导入 Orca 浏览器会话**（支持清华二次认证与无密码扫码）
   2. **粘贴 Cookie / Copy as cURL**（适配 Chrome / Safari / Edge / Arc）
   3. **清华统一身份认证直连**（若触发二次验证/验证码会自动提示改用浏览器导入）
+- **中英双语拉取与归档模式（`--lang zh|en`）**：支持一键切换英文版网络学堂接口与页面（`en_US`），自动使用英文课程名（如 `A General Introduction to Economics_10510273`）、英文目录结构（`00_Course_Info_and_Notices/`、`01_Courseware/`、`02_Assignments/`、`03_Discussions/`）与全英文 `README.md`/元数据文档，并在同步完成后自动恢复原站语言设置。
 - **增量去重与完整性校验**：每门课程维护基于相对路径的 `.thu_learn_manifest.json`（移动归档目录后仍可命中增量跳过），下载流严格校验 `Content-Length` 并在断流/超时时自动重试，自动解码 Tomcat Latin-1 UTF-8 中文原文件名，原子写入防损坏。
 - **本地可视化 Web UI（THU Learn Studio）**：多学期切换、课程检索与多选、免下载实时预览作业/公告/课件、可勾选同步项、实时 SSE 进度条与日志控制台、一键在 Finder 中打开归档目录。
 
@@ -43,12 +44,14 @@ thu-learn ui
 # 1. 登录（从当前已登录的 Orca 浏览器一键导入，或 --cookie / 交互式账号密码）
 thu-learn login --from-orca
 
-# 2. 查看全部学期与当前学期课程
-thu-learn semesters
-thu-learn courses
+# 2. 查看全部学期与当前学期课程（支持 --lang en 查看英文课程名与时间）
+thu-learn semesters --lang en
+thu-learn courses --lang en
 
-# 3. 增量同步指定课程或整学期全部课程（--flat 可直接输出到目标目录下，不嵌套学期子目录）
+# 3. 增量同步指定课程或整学期全部课程
+#    --flat 可直接输出到目标目录下，不嵌套学期子目录；--lang en 使用英文版网络学堂与英文路径
 thu-learn sync -c 经济学通论 -o ~/Downloads --flat
+thu-learn sync -c Economics -o ~/Downloads --flat --lang en
 thu-learn sync -s 2026-2027-1 -o ~/Downloads/THU-Learn-Archive
 ```
 
@@ -67,7 +70,11 @@ for c in courses:
 syncer = CourseSyncer(client)
 summary = syncer.sync_courses(
     courses,
-    SyncOptions(output_dir="~/Downloads/THU-Learn-Archive"),
+    SyncOptions(
+        output_dir="~/Downloads/THU-Learn-Archive",
+        flat_output=False,
+        language="en",  # "zh" (默认) 或 "en"（英文课程名、英文目录结构与英文元数据）
+    ),
 )
 print(summary.to_dict())
 ```

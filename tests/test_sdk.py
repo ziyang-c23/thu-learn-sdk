@@ -22,6 +22,7 @@ from thu_learn_sdk.html_utils import (
     decode_notice_content_html,
     extract_csrf_token,
     html_to_markdown,
+    parse_course_info_html,
     parse_homework_detail_html,
     sanitize_filename,
 )
@@ -91,6 +92,49 @@ class TestHtmlAndAuthUtils(unittest.TestCase):
         self.assertEqual(parsed["attachments"][0]["name"], "期末要求.docx")
         self.assertEqual(len(parsed["submitted_attachments"]), 1)
         self.assertEqual(parsed["submitted_attachments"][0]["name"], "我的报告.pdf")
+
+    def test_english_course_info_and_homework_parsing(self) -> None:
+        info_html = """
+        <table>
+          <tr><th>Leading Instructor</th><td>Prof. Demo</td></tr>
+          <tr><th>Credits</th><td>3.0</td></tr>
+          <tr><th>Credit hours</th><td>48.0</td></tr>
+        </table>
+        <h4>Description in English</h4>
+        <p>Introductory economics course.</p>
+        <h4>Course Schedule</h4>
+        <p>15 lectures.</p>
+        """
+        sec = parse_course_info_html("c1", info_html)
+        self.assertEqual(sec["Leading Instructor"], "Prof. Demo")
+        self.assertEqual(sec["Credits"], "3.0")
+        self.assertIn("Introductory economics", sec["Description in English"])
+
+        hw_html = """
+        <div class="ttee">Contents and Requirements：</div>
+        <!--comment-->
+        <div class="left">Description</div>
+        <div class="right"><p>Write a 1500-word reflection.</p></div>
+        <div class="left">Attach.</div>
+        <div>
+          <a href="/f/wlxt/kc/wj_wjb/student/openNewWindow?fileId=10">prompt.docx</a>
+          <a href="/b/wlxt/kczy/zy/student/downloadFile/2026-2027-1/f10?_csrf=abc">Download</a>
+        </div>
+        <div class="ttee">My coursework submitted：</div>
+        <!--作业附件-->
+        <div class="left">Attach.</div>
+        <div>
+          <a href="/f/wlxt/kc/wj_wjb/student/openNewWindow?fileId=11">submission.pdf</a>
+          <a href="/b/wlxt/kczy/zy/student/downloadFile/2026-2027-1/f11?_csrf=abc">Download</a>
+        </div>
+        """
+        parsed = parse_homework_detail_html(hw_html)
+        self.assertIn("1500-word reflection", parsed["description_markdown"])
+        self.assertNotIn("<!--", parsed["description_markdown"])
+        self.assertEqual(len(parsed["attachments"]), 1)
+        self.assertEqual(parsed["attachments"][0]["name"], "prompt.docx")
+        self.assertEqual(len(parsed["submitted_attachments"]), 1)
+        self.assertEqual(parsed["submitted_attachments"][0]["name"], "submission.pdf")
 
     def test_cookie_extraction_formats(self) -> None:
         # Raw Cookie header
@@ -253,6 +297,97 @@ class TestDownloadAndSyncer(unittest.TestCase):
             self.assertEqual(s2.files_downloaded, 0)
             self.assertEqual(s2.files_skipped, 1)
             self.assertEqual(client.download_calls, 1)
+
+    def test_english_language_sync_layout(self) -> None:
+        payload = b"english archive content"
+
+        class FakeEnClient:
+            def __init__(self) -> None:
+                self.language = "zh"
+                self.lang_calls: list[tuple[str, bool]] = []
+
+            def set_language(self, lang: str = "zh", remote: bool = True) -> str:
+                self.language = lang
+                self.lang_calls.append((lang, remote))
+                return lang
+
+            def get_course_info(self, course_id: str) -> CourseInfo:
+                return CourseInfo(
+                    course_id=course_id,
+                    name="A General Introduction to Economics",
+                    teacher="Prof. Li",
+                    credits="3.0",
+                    hours="48.0",
+                    description_en="Foundations of economics.",
+                )
+
+            def get_notices(self, course_id: str) -> list:
+                return []
+
+            def get_files(self, course_id: str) -> list[CourseFile]:
+                return [
+                    CourseFile(
+                        id="f1",
+                        file_id="wjid1",
+                        course_id=course_id,
+                        title="Lecture 1",
+                        file_type="pdf",
+                        size_bytes=len(payload),
+                        category_title="电子教案",
+                        download_url="https://example.invalid/f1",
+                    )
+                ]
+
+            def get_homeworks(self, course_id: str, lang: str = "zh") -> list:
+                return []
+
+            def get_discussions(self, course_id: str) -> list:
+                return []
+
+            def download_file(
+                self,
+                url: str,
+                dest_dir: Path,
+                preferred_filename: str | None = None,
+                progress_cb: object = None,
+                expected_size: int = 0,
+            ) -> tuple[Path, int]:
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                target = dest_dir / "Lecture_01.pdf"
+                target.write_bytes(payload)
+                return target, len(payload)
+
+        course = Course(
+            id="c1",
+            name="经济学通论",
+            english_name="A General Introduction to Economics",
+            course_number="10510273",
+            course_index="90",
+            semester_id="2026-2027-1",
+            time_location="Auditorium, Week 1-16 Tues. Section 6",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            client = FakeEnClient()
+            syncer = CourseSyncer(client)  # type: ignore[arg-type]
+            summary = syncer.sync_courses(
+                [course],
+                SyncOptions(output_dir=tmp, flat_output=True, language="en"),
+            )
+            course_dir = Path(tmp) / "A General Introduction to Economics_10510273"
+            self.assertTrue(course_dir.is_dir())
+            self.assertTrue((course_dir / "00_Course_Info_and_Notices" / "course_info.md").is_file())
+            self.assertTrue((course_dir / "00_Course_Info_and_Notices" / "notices_summary.md").is_file())
+            self.assertTrue((course_dir / "01_Courseware" / "Courseware" / "Lecture_01.pdf").is_file())
+            self.assertTrue((course_dir / "02_Assignments").is_dir())
+            readme = (course_dir / "README.md").read_text(encoding="utf-8")
+            self.assertIn("# A General Introduction to Economics (10510273-90)", readme)
+            self.assertIn("01_Courseware/", readme)
+            manifest = json.loads((course_dir / ".thu_learn_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["language"], "en")
+            self.assertEqual(manifest["downloads"]["file:wjid1"]["path"], "01_Courseware/Courseware/Lecture_01.pdf")
+            # Remote language switched to en during sync, then restored back to zh
+            self.assertEqual(client.lang_calls, [("en", True), ("zh", True)])
+            self.assertEqual(summary.files_downloaded, 1)
 
 
 class TestWebServer(unittest.TestCase):

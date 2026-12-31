@@ -34,6 +34,11 @@ class Course:
     unsubmitted_homework_count: int = 0
     discussion_count: int = 0
 
+    def display_name(self, lang: str = "zh") -> str:
+        if lang.lower().startswith("en") and self.english_name.strip():
+            return self.english_name.strip()
+        return self.name or self.english_name
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -187,6 +192,7 @@ class SyncOptions:
     skip_existing: bool = True
     max_file_size_mb: int = 0  # 0 means unlimited
     flat_output: bool = False  # True -> <output_dir>/<course>/ instead of <output_dir>/<semester>/<course>/
+    language: str = "zh"  # "zh" | "en" (switches Web Learning language & English folder/doc names)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

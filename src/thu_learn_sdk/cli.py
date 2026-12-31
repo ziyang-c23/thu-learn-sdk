@@ -47,7 +47,7 @@ def _ensure_auth(client: LearnClient) -> None:
 
 def _cmd_semesters(args: argparse.Namespace, client: LearnClient) -> int:
     _ensure_auth(client)
-    sems = client.get_semesters()
+    sems = client.get_semesters(lang=args.lang)
     if args.json:
         print(json.dumps([s.to_dict() for s in sems], ensure_ascii=False, indent=2))
         return 0
@@ -59,33 +59,43 @@ def _cmd_semesters(args: argparse.Namespace, client: LearnClient) -> int:
 
 def _cmd_courses(args: argparse.Namespace, client: LearnClient) -> int:
     _ensure_auth(client)
-    courses = client.get_courses(semester_id=args.semester)
+    courses = client.get_courses(semester_id=args.semester, lang=args.lang)
     if args.json:
         print(json.dumps([c.to_dict() for c in courses], ensure_ascii=False, indent=2))
         return 0
     for c in courses:
-        print(
-            f"{c.id}  {c.name} ({c.course_number}-{c.course_index})  "
-            f"教师:{c.teacher_name}  课件:{c.file_count}  公告:{c.notice_count}  作业:{c.homework_count}"
-        )
+        cname = c.display_name(args.lang)
+        if args.lang == "en":
+            print(
+                f"{c.id}  {cname} ({c.course_number}-{c.course_index})  "
+                f"Instructor:{c.teacher_name}  Files:{c.file_count}  Notices:{c.notice_count}  Assignments:{c.homework_count}"
+            )
+        else:
+            print(
+                f"{c.id}  {cname} ({c.course_number}-{c.course_index})  "
+                f"教师:{c.teacher_name}  课件:{c.file_count}  公告:{c.notice_count}  作业:{c.homework_count}"
+            )
     return 0
 
 
 def _cmd_sync(args: argparse.Namespace, client: LearnClient) -> int:
     _ensure_auth(client)
-    courses = client.get_courses(semester_id=args.semester)
+    courses = client.get_courses(semester_id=args.semester, lang=args.lang)
     if args.course:
         keywords = [k.lower() for k in args.course]
         courses = [
             c
             for c in courses
             if any(
-                k in c.name.lower() or k in c.id.lower() or k in c.course_number.lower()
+                k in c.name.lower()
+                or k in c.english_name.lower()
+                or k in c.id.lower()
+                or k in c.course_number.lower()
                 for k in keywords
             )
         ]
     if not courses:
-        print("未匹配到任何课程。", file=sys.stderr)
+        print("No matching courses found." if args.lang == "en" else "未匹配到任何课程。", file=sys.stderr)
         return 1
 
     opts = SyncOptions(
@@ -98,6 +108,7 @@ def _cmd_sync(args: argparse.Namespace, client: LearnClient) -> int:
         skip_existing=not args.force,
         max_file_size_mb=args.max_size_mb,
         flat_output=args.flat,
+        language=args.lang,
     )
     syncer = CourseSyncer(client)
     summary = syncer.sync_courses(courses, opts, on_event=_print_event)
@@ -136,16 +147,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_login.add_argument("-u", "--username", help="清华学号/账号")
 
     p_sem = sub.add_parser("semesters", help="列出全部学期")
+    p_sem.add_argument("--lang", choices=("zh", "en"), default="zh", help="语言模式：zh（中文，默认）或 en（英文）")
     p_sem.add_argument("--json", action="store_true")
 
     p_courses = sub.add_parser("courses", help="列出指定学期的课程")
     p_courses.add_argument("-s", "--semester", help="学期 ID，例如 2026-2027-1（默认当前学期）")
+    p_courses.add_argument("--lang", choices=("zh", "en"), default="zh", help="语言模式：zh（中文，默认）或 en（英文）")
     p_courses.add_argument("--json", action="store_true")
 
     p_sync = sub.add_parser("sync", help="增量下载同步课程全部内容（信息/公告/课件/作业/讨论）")
     p_sync.add_argument("-s", "--semester", help="学期 ID（默认当前学期）")
-    p_sync.add_argument("-c", "--course", action="append", help="按课程名、课号或 wlkcid 过滤（可重复）")
+    p_sync.add_argument("-c", "--course", action="append", help="按课程名（中/英文）、课号或 wlkcid 过滤（可重复）")
     p_sync.add_argument("-o", "--output-dir", default=str(Path.home() / "Downloads" / "THU-Learn-Archive"))
+    p_sync.add_argument("--lang", choices=("zh", "en"), default="zh", help="使用中文或英文版网络学堂拉取，并输出对应语言目录名与文档（zh/en）")
     p_sync.add_argument("--no-info", action="store_true")
     p_sync.add_argument("--no-notices", action="store_true")
     p_sync.add_argument("--no-files", action="store_true")

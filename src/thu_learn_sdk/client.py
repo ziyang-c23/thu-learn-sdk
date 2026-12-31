@@ -71,6 +71,31 @@ class LearnClient:
         self._csrf: str = ""
         self._user_name: str = ""
         self._student_id: str = ""
+        self._language: str = "zh"
+
+    @staticmethod
+    def normalize_language(lang: str | None) -> str:
+        """Normalize language code to 'en' or 'zh'."""
+        if (lang or "").strip().lower().startswith("en"):
+            return "en"
+        return "zh"
+
+    @property
+    def language(self) -> str:
+        return self._language
+
+    def set_language(self, lang: str = "zh", remote: bool = True) -> str:
+        """Switch SDK & optionally Web Learning server-side display language ('zh' or 'en')."""
+        norm = self.normalize_language(lang)
+        self._language = norm
+        if remote:
+            site_lang = "en_US" if norm == "en" else "zh_CN"
+            self._raw_request(
+                "POST",
+                f"{LEARN_ORIGIN}/f/wlxt/common/language?websiteShowLanguage={site_lang}",
+                data=b"",
+            )
+        return norm
 
     # ------------------------------------------------------------------
     # Authentication & session helpers
@@ -331,7 +356,8 @@ class LearnClient:
             is_current=True,
         )
 
-    def get_semesters(self) -> list[Semester]:
+    def get_semesters(self, lang: str | None = None) -> list[Semester]:
+        use_lang = self.normalize_language(lang or self._language)
         current = self.get_current_semester()
         raw_ids = self._api_json("GET", "/b/wlxt/kc/v_wlkc_xs_xktjb_coassb/queryxnxq")
         semesters: list[Semester] = []
@@ -343,7 +369,7 @@ class LearnClient:
                 semesters.append(
                     Semester(
                         id=sid_s,
-                        name=self._format_semester_name(sid_s, current),
+                        name=self._format_semester_name(sid_s, current, lang=use_lang),
                         start_date=current.start_date if sid_s == current.id else "",
                         end_date=current.end_date if sid_s == current.id else "",
                         is_current=(sid_s == current.id),
@@ -352,7 +378,13 @@ class LearnClient:
         return semesters
 
     @staticmethod
-    def _format_semester_name(semester_id: str, current: Semester) -> str:
+    def _format_semester_name(semester_id: str, current: Semester, lang: str = "zh") -> str:
+        if lang == "en":
+            parts = semester_id.split("-")
+            if len(parts) == 3:
+                term_map_en = {"1": "Fall", "2": "Spring", "3": "Summer"}
+                return f"{parts[0]}-{parts[1]} {term_map_en.get(parts[2], f'Term {parts[2]}')}".strip()
+            return semester_id
         if semester_id == current.id and current.name:
             return current.name
         parts = semester_id.split("-")
@@ -361,11 +393,12 @@ class LearnClient:
             return f"{parts[0]}-{parts[1]}{term_map.get(parts[2], '')}"
         return semester_id
 
-    def get_courses(self, semester_id: str | None = None, lang: str = "zh") -> list[Course]:
+    def get_courses(self, semester_id: str | None = None, lang: str | None = None) -> list[Course]:
+        use_lang = self.normalize_language(lang or self._language)
         sid = semester_id or self.get_current_semester().id
         data = self._api_json(
             "POST",
-            f"/b/wlxt/kc/v_wlkc_xs_xkb_kcb_extend/student/loadCourseBySemesterId/{urllib.parse.quote(sid)}/{lang}",
+            f"/b/wlxt/kc/v_wlkc_xs_xkb_kcb_extend/student/loadCourseBySemesterId/{urllib.parse.quote(sid)}/{use_lang}",
         )
         if data.get("currentUser"):
             self._student_id = str(data["currentUser"])
@@ -396,17 +429,17 @@ class LearnClient:
         sections = parse_course_info_html(course_id, page_html)
         return CourseInfo(
             course_id=course_id,
-            name=sections.get("课程名称", ""),
-            teacher=sections.get("主讲教师") or sections.get("授课教师", ""),
-            co_teachers=sections.get("合开教师", ""),
-            credits=sections.get("课程学分", ""),
-            hours=sections.get("课程学时", ""),
-            open_scope=sections.get("课程开放范围", ""),
-            description_zh=sections.get("课程简介", ""),
-            description_en=sections.get("英文课程简介", ""),
-            schedule=sections.get("进度安排", ""),
-            grading=sections.get("考核方式", ""),
-            textbooks=sections.get("教材及参考书", ""),
+            name=sections.get("课程名称") or sections.get("Course Name", ""),
+            teacher=sections.get("主讲教师") or sections.get("授课教师") or sections.get("Leading Instructor", ""),
+            co_teachers=sections.get("合开教师") or sections.get("Co-teaching", ""),
+            credits=sections.get("课程学分") or sections.get("Credits", ""),
+            hours=sections.get("课程学时") or sections.get("Credit hours", ""),
+            open_scope=sections.get("课程开放范围") or sections.get("Open to", ""),
+            description_zh=sections.get("课程简介") or sections.get("Description in Chinese", ""),
+            description_en=sections.get("英文课程简介") or sections.get("Description in English", ""),
+            schedule=sections.get("进度安排") or sections.get("Course Schedule", ""),
+            grading=sections.get("考核方式") or sections.get("Assessment Methods", ""),
+            textbooks=sections.get("教材及参考书") or sections.get("Textbook and Reference Book", ""),
             office_hour=sections.get("Open Office Hour", ""),
             raw_sections=sections,
         )
@@ -507,7 +540,8 @@ class LearnClient:
             )
         return files
 
-    def get_homeworks(self, course_id: str) -> list[Homework]:
+    def get_homeworks(self, course_id: str, lang: str | None = None) -> list[Homework]:
+        use_lang = self.normalize_language(lang or self._language)
         ao = json.dumps([{"name": "wlkcid", "value": course_id}])
         endpoints = [
             ("unsubmitted", "/b/wlxt/kczy/zy/student/zyListWj"),
@@ -541,7 +575,11 @@ class LearnClient:
                         grade_level=str(r.get("djzcj") or ""),
                         grade_time=str(r.get("pysjStr") or ""),
                         grade_comment=str(r.get("pynr") or ""),
-                        completion_mode="个人" if r.get("zywcfs") == 1 else "小组",
+                        completion_mode=(
+                            ("Individual" if r.get("zywcfs") == 1 else "Group")
+                            if use_lang == "en"
+                            else ("个人" if r.get("zywcfs") == 1 else "小组")
+                        ),
                     )
                 )
         items.sort(key=lambda h: (h.index, h.deadline))
