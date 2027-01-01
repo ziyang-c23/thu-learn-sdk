@@ -27,6 +27,7 @@ from .models import (
     YuketangSyncSummary,
 )
 from .syncer import CourseSyncer
+from .verify import VerifyReport, verify_archive
 from .yuketang import YuketangClient, YuketangSyncer
 
 __all__ = [
@@ -48,6 +49,7 @@ __all__ = [
     "SyncEvent",
     "SyncOptions",
     "SyncSummary",
+    "VerifyReport",
     "YuketangActivity",
     "YuketangChapterLeaf",
     "YuketangClient",
@@ -61,5 +63,6 @@ __all__ = [
     "YuketangSyncer",
     "extract_cookies_from_text",
     "load_cookies_from_orca_browser",
+    "verify_archive",
 ]
-__version__ = "0.2.0"
+__version__ = "0.3.0"

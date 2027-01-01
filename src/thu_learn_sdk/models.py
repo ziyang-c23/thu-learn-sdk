@@ -197,6 +197,7 @@ class SyncOptions:
     include_yuketang: bool = False  # Also archive matched Tsinghua Rain Classroom (荷塘雨课堂) course content
     yuketang_download_videos: bool = False  # Download Rain Classroom replay & MOOC videos (can be large)
     yuketang_keep_slide_images: bool = False  # Keep individual slide JPEGs alongside compiled PDFs
+    yuketang_video_workers: int = 4  # Concurrent video download streams for Rain Classroom
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -392,6 +393,7 @@ class YuketangSyncOptions:
     max_file_size_mb: int = 0
     flat_output: bool = False
     language: str = "zh"
+    video_workers: int = 4
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

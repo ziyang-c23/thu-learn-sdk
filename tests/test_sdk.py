@@ -589,5 +589,44 @@ class TestWebServer(unittest.TestCase):
             server.server_close()
 
 
+class TestVerifyAndCli(unittest.TestCase):
+    def test_verify_archive_ok_and_corrupt_detection(self) -> None:
+        from thu_learn_sdk.cli import build_parser
+        from thu_learn_sdk.layout import ensure_course_skeleton, get_layout
+        from thu_learn_sdk.verify import verify_archive
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cdir = root / "测试课程_100001"
+            ensure_course_skeleton(cdir, get_layout("zh"))
+            (cdir / ".thu_learn_manifest.json").write_text("{}", encoding="utf-8")
+            (cdir / "02_课件与资料" / "ok.pdf").write_bytes(b"%PDF-1.4\nhello\n%%EOF\n")
+            (cdir / "04_回放与视频" / "ok.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00")
+            rep_ok = verify_archive(root)
+            self.assertTrue(rep_ok.ok)
+            self.assertEqual(rep_ok.courses_checked, 1)
+            self.assertEqual(rep_ok.pdfs_checked, 1)
+            self.assertEqual(rep_ok.media_checked, 1)
+
+            # Inject a corrupt PDF and leftover .part file
+            (cdir / "02_课件与资料" / "broken.pdf").write_bytes(b"NOT_A_PDF")
+            (cdir / "04_回放与视频" / ".tmp.mp4.part").write_bytes(b"partial")
+            rep_bad = verify_archive(root)
+            self.assertFalse(rep_bad.ok)
+            self.assertEqual(len(rep_bad.corrupt_pdfs), 1)
+            self.assertEqual(len(rep_bad.part_files), 1)
+
+        parser = build_parser()
+        ns = parser.parse_args(
+            ["sync", "-s", "2025-2026-1", "-s", "2025-2026-2", "--exclude", "深度学习", "--yuketang", "--video-workers", "8"]
+        )
+        self.assertEqual(ns.semester, ["2025-2026-1", "2025-2026-2"])
+        self.assertEqual(ns.exclude, ["深度学习"])
+        self.assertEqual(ns.video_workers, 8)
+        ns_v = parser.parse_args(["verify", "/tmp/demo", "--json"])
+        self.assertEqual(ns_v.command, "verify")
+        self.assertTrue(ns_v.json)
+
+
 if __name__ == "__main__":
     unittest.main()

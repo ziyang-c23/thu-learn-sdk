@@ -1,6 +1,8 @@
 # THU Learn SDK & Studio UI (`thu-learn-sdk`)
 
-清华大学网络学堂（`learn.tsinghua.edu.cn` / learn2018）与 **荷塘雨课堂（`pro.yuketang.cn`）** **零第三方依赖** Python SDK、命令行工具（CLI）与本地可视化 Web UI。支持按学期与课程一键增量归档**课程信息、公告全文及内嵌图片/二维码、全部课件原文件、作业说明与附件（含题目附件、本人提交及批改附件）、课程讨论、以及荷塘雨课堂课堂课件（自动零依赖无损合成 PDF）、课堂回放视频、课后课件、慕课章节与测验记录**，并自动生成结构化 `README.md`。
+> **项目官网（GitHub Pages）**：[https://ziyang-c23.github.io/thu-learn-sdk/](https://ziyang-c23.github.io/thu-learn-sdk/)
+
+清华大学网络学堂（`learn.tsinghua.edu.cn` / learn2018）与 **荷塘雨课堂（`pro.yuketang.cn`）** **零第三方依赖** Python SDK、命令行工具（CLI）与本地可视化 Web UI。支持按学期与课程一键增量归档**课程信息、公告全文及内嵌图片/二维码、全部课件原文件、作业说明与附件（含题目附件、本人提交及批改附件）、课程讨论、以及荷塘雨课堂课堂课件（自动零依赖无损合成 PDF）、多流并发断点续传课堂回放视频、课后课件、慕课章节与测验记录**，内置 **`thu-learn verify`** 全库完整性体检，并自动生成结构化 `README.md`。
 
 ---
 
@@ -49,17 +51,21 @@ thu-learn login --from-orca
 thu-learn semesters --lang en
 thu-learn courses --lang en
 
-# 3. 增量同步指定课程或整学期全部课程
+# 3. 增量同步指定课程、多学期或全部历史学期
 #    --flat 不套学期层；--lang en 英文模式；--yuketang 同时同步关联荷塘雨课堂
+#    --video-workers N 多流并发加速视频下载；--exclude 按关键词排除指定课程
 thu-learn sync -c 经济学通论 -o ~/Downloads --flat
-thu-learn sync -c Economics -o ~/Downloads --flat --lang en --yuketang
-thu-learn sync -s 2026-2027-1 -o ~/Downloads/THU-Learn-Archive --yuketang --ykt-videos
+thu-learn sync -s 2025-2026-1 -s 2025-2026-2 -o ~/Downloads/lessons --flat --yuketang --ykt-videos --video-workers 8
+thu-learn sync --all-semesters --exclude 体育 -o ~/Downloads/lessons --yuketang
 
-# 4. 荷塘雨课堂独立命令（支持任意雨课堂班级，如未央计划/讲座/往期课程）
+# 4. 荷塘雨课堂独立命令（支持按学期筛选、未央计划原课名还原与排除过滤）
 thu-learn ykt login --from-orca
-thu-learn ykt courses
-thu-learn ykt sync -c 机器学习 -o ~/Downloads --flat           # 课堂课件自动合成 PDF
-thu-learn ykt sync -c 机器学习 -o ~/Downloads --flat --videos  # 同时下载课堂回放视频
+thu-learn ykt courses -s 2025-2026-1
+thu-learn ykt sync -s 2025-2026-1 --exclude 深度学习 -o ~/Downloads/lessons --flat --videos --video-workers 8
+
+# 5. 一键全库完整性体检（校验 PDF / ZIP / Office / MP4 / MP3、.part 残留与 00-05 结构）
+thu-learn verify ~/Downloads/lessons
+thu-learn verify ~/Downloads/lessons --json
 ```
 
 ### 3. 作为 Python SDK 调用

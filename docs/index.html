@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THU Learn SDK — 清华大学网络学堂 &amp; 荷塘雨课堂全量归档工具</title>
+  <meta name="description" content="零第三方依赖的清华大学网络学堂与荷塘雨课堂 Python SDK、CLI 与本地 Studio Web UI。统一 00–05 职能架构、无损 PDF 合成、并发断点续传、一键全库体检。" />
+  <meta name="theme-color" content="#fbfbfd" />
+  <style>
+    :root {
+      --bg: #fbfbfd;
+      --surface: #ffffff;
+      --surface-soft: #f5f5f7;
+      --surface-dark: #000000;
+      --surface-dark-card: #161617;
+      --ink: #1d1d1f;
+      --ink-secondary: #6e6e73;
+      --ink-tertiary: #86868b;
+      --ink-on-dark: #f5f5f7;
+      --ink-on-dark-muted: #a1a1a6;
+      --line: rgba(0, 0, 0, 0.08);
+      --line-dark: rgba(255, 255, 255, 0.12);
+      --blue: #0071e3;
+      --blue-hover: #0077ed;
+      --purple: #6e289b;
+      --green: #1d9a4c;
+      --radius-lg: 28px;
+      --radius-md: 20px;
+      --radius-sm: 12px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; }
+
+    /* Sticky Apple-style Frosted Glass Navbar */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 52px;
+      background: rgba(251, 251, 253, 0.78);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-inner {
+      max-width: 1080px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #1d1d1f 0%, #6e289b 100%);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .nav-links a { transition: color 0.2s ease; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lang-btn {
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.8);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 999px;
+      transition: all 0.2s ease;
+    }
+    .lang-btn:hover { background: var(--surface-soft); }
+    .nav-cta {
+      background: var(--ink);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 14px;
+      border-radius: 999px;
+      transition: opacity 0.2s ease;
+    }
+    .nav-cta:hover { opacity: 0.86; }
+
+    /* Container & Section Spacing */
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+    .section {
+      padding: 112px 0;
+    }
+    .section-dark {
+      background: var(--surface-dark);
+      color: var(--ink-on-dark);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--purple);
+      background: rgba(110, 40, 155, 0.07);
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 22px;
+    }
+    .section-dark .eyebrow {
+      color: #d29eff;
+      background: rgba(210, 158, 255, 0.12);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 96px 0 88px;
+      text-align: center;
+      background: radial-gradient(900px 420px at 50% -60px, rgba(110, 40, 155, 0.08), transparent 70%), var(--bg);
+    }
+    .hero h1 {
+      margin: 0 auto 20px;
+      max-width: 820px;
+      font-size: clamp(38px, 6.2vw, 68px);
+      font-weight: 700;
+      line-height: 1.07;
+      letter-spacing: -0.035em;
+      color: var(--ink);
+    }
+    .hero p.lead {
+      margin: 0 auto 36px;
+      max-width: 640px;
+      font-size: clamp(17px, 2.1vw, 21px);
+      line-height: 1.5;
+      color: var(--ink-secondary);
+      font-weight: 400;
+    }
+    .hero-cta {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 64px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--blue);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 500;
+      padding: 13px 26px;
+      border-radius: 999px;
+      border: none;
+      transition: background 0.2s ease, transform 0.2s var(--ease);
+    }
+    .btn-primary:hover { background: var(--blue-hover); transform: translateY(-1px); }
+    .btn-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--blue);
+      padding: 10px 14px;
+      transition: opacity 0.2s ease;
+    }
+    .btn-link:hover { opacity: 0.78; text-decoration: underline; text-underline-offset: 4px; }
+
+    /* Crafted macOS Window Mockup */
+    .studio-frame {
+      max-width: 980px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 22px;
+      border: 1px solid rgba(0, 0, 0, 0.09);
+      box-shadow:
+        0 30px 70px -20px rgba(0, 0, 0, 0.14),
+        0 4px 16px -4px rgba(0, 0, 0, 0.06);
+      overflow: hidden;
+      text-align: left;
+    }
+    .window-bar {
+      height: 44px;
+      padding: 0 18px;
+      background: #f5f5f7;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .traffic {
+      display: flex;
+      gap: 8px;
+    }
+    .traffic span {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: block;
+    }
+    .traffic span:nth-child(1) { background: #ff5f57; }
+    .traffic span:nth-child(2) { background: #febc2e; }
+    .traffic span:nth-child(3) { background: #28c840; }
+    .window-url {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      background: rgba(255, 255, 255, 0.85);
+      padding: 4px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 0, 0, 0.05);
+    }
+    .window-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--green);
+      background: rgba(29, 154, 76, 0.1);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .studio-body {
+      display: grid;
+      grid-template-columns: 230px 1fr 270px;
+      min-height: 360px;
+    }
+    .studio-side {
+      background: #fafafa;
+      border-right: 1px solid rgba(0, 0, 0, 0.06);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .side-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-tertiary);
+      padding: 8px 10px 4px;
+    }
+    .side-item {
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .side-item.active {
+      background: #1d1d1f;
+      color: #fff;
+    }
+    .side-badge {
+      font-size: 11px;
+      opacity: 0.78;
+      font-family: var(--font-mono);
+    }
+    .studio-main {
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .mock-course {
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(0, 0, 0, 0.07);
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .mock-course:hover {
+      border-color: rgba(0, 113, 227, 0.35);
+      box-shadow: 0 6px 20px -10px rgba(0, 113, 227, 0.22);
+    }
+    .mock-course-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 3px;
+    }
+    .mock-course-meta {
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+    .tag-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .tag {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--ink-secondary);
+    }
+    .tag.ykt { background: rgba(110, 40, 155, 0.09); color: var(--purple); }
+    .tag.ok { background: rgba(29, 154, 76, 0.1); color: var(--green); }
+    .studio-right {
+      background: #f8f8fa;
+      border-left: 1px solid rgba(0, 0, 0, 0.06);
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .progress-card {
+      background: #fff;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .progress-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .progress-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: #e8e8ed;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .progress-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--blue), var(--purple));
+    }
+    .mini-tree {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.75;
+      color: var(--ink-secondary);
+    }
+    .mini-tree b { color: var(--ink); font-weight: 600; }
+
+    /* Section Headers */
+    .section-head {
+      max-width: 720px;
+      margin-bottom: 56px;
+    }
+    .section-head.center {
+      margin-left: auto;
+      margin-right: auto;
+      text-align: center;
+    }
+    .section-head h2 {
+      margin: 0 0 14px;
+      font-size: clamp(30px, 4.4vw, 48px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+    }
+    .section-head p {
+      margin: 0;
+      font-size: 18px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+    .section-dark .section-head p { color: var(--ink-on-dark-muted); }
+
+    /* Apple Bento Grid */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 20px;
+    }
+    .card {
+      background: var(--surface-soft);
+      border-radius: var(--radius-lg);
+      padding: 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      border: 1px solid rgba(0, 0, 0, 0.04);
+      transition: transform 0.35s var(--ease), box-shadow 0.35s var(--ease);
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 22px 44px -26px rgba(0, 0, 0, 0.16);
+    }
+    .card.dark {
+      background: linear-gradient(155deg, #1d1d1f 0%, #0d0d0f 100%);
+      color: #f5f5f7;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .card.dark p { color: var(--ink-on-dark-muted); }
+    .card.tint {
+      background: linear-gradient(135deg, #f5f5f7 0%, #f1edf8 100%);
+    }
+    .span-7 { grid-column: span 7; }
+    .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
+    .span-4 { grid-column: span 4; }
+    .span-8 { grid-column: span 8; }
+    .card-kicker {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      letter-spacing: 0.01em;
+    }
+    .card.dark .card-kicker { color: #a1a1a6; }
+    .card h3 {
+      margin: 8px 0 10px;
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+    .card p {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--ink-secondary);
+    }
+    .big-stat {
+      font-size: clamp(54px, 6vw, 76px);
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      background: linear-gradient(135deg, #1d1d1f 20%, #6e289b 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .speed-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .speed-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: #a1a1a6;
+    }
+    .speed-row-top {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+    }
+    .speed-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .speed-fill-slow {
+      width: 12%;
+      height: 100%;
+      border-radius: 999px;
+      background: #636366;
+    }
+    .speed-fill-fast {
+      width: 96%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2997ff, #bf5af2);
+    }
+    .chip-transform {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .chip-old {
+      background: rgba(0, 0, 0, 0.05);
+      color: var(--ink-secondary);
+      padding: 8px 12px;
+      border-radius: 10px;
+      text-decoration: line-through;
+    }
+    .chip-new {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid rgba(110, 40, 155, 0.25);
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    .verify-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .verify-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: #fff;
+      color: var(--green);
+      border: 1px solid rgba(29, 154, 76, 0.22);
+      padding: 6px 11px;
+      border-radius: 999px;
+    }
+
+    /* Dark Showcase: Interactive 00-05 Architecture */
+    .arch-shell {
+      background: var(--surface-dark-card);
+      border: 1px solid var(--line-dark);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .arch-top {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--line-dark);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .arch-path {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--ink-on-dark-muted);
+    }
+    .seg-control {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 3px;
+      border-radius: 999px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-on-dark-muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 14px;
+      border-radius: 999px;
+      transition: all 0.2s ease;
+    }
+    .seg-btn.active {
+      background: #fff;
+      color: #1d1d1f;
+    }
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+    }
+    .arch-list {
+      border-right: 1px solid var(--line-dark);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .arch-row {
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      color: var(--ink-on-dark-muted);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.2s ease;
+    }
+    .arch-row:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
+    .arch-row.active { background: rgba(41, 151, 255, 0.16); color: #fff; }
+    .arch-detail {
+      padding: 32px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+    }
+    .arch-detail h4 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .arch-detail p {
+      margin: 0;
+      font-size: 15px;
+      color: var(--ink-on-dark-muted);
+      line-height: 1.6;
+    }
+    .arch-files {
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--line-dark);
+      border-radius: 14px;
+      padding: 18px 20px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.85;
+      color: #d1d1d6;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    /* Interactive CLI Builder */
+    .cli-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 36px;
+      box-shadow: 0 24px 60px -32px rgba(0, 0, 0, 0.12);
+    }
+    .cli-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .cli-tab {
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      color: var(--ink-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      transition: all 0.2s ease;
+    }
+    .cli-tab.active {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+    .cli-flags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .flag-chip {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 7px 13px;
+      border-radius: 10px;
+      transition: all 0.18s ease;
+    }
+    .flag-chip.on {
+      border-color: var(--blue);
+      background: rgba(0, 113, 227, 0.08);
+      color: var(--blue);
+      font-weight: 600;
+    }
+    .code-stage {
+      position: relative;
+      background: #111113;
+      color: #f5f5f7;
+      border-radius: 18px;
+      padding: 24px 26px;
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      line-height: 1.75;
+      overflow-x: auto;
+    }
+    .code-stage pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    .copy-btn {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f5f5f7;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 8px;
+      transition: background 0.2s ease;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.16); }
+
+    /* Quickstart Steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .step-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+    .step-card h4 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+    .step-card p { margin: 0; font-size: 14px; color: var(--ink-secondary); }
+    .step-code {
+      margin-top: auto;
+      background: var(--surface-soft);
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink);
+      overflow-x: auto;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 44px 0 60px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .footer-links {
+      display: flex;
+      gap: 22px;
+    }
+    .footer-links a:hover { color: var(--ink); }
+
+    /* Scroll Reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity 0.7s var(--ease), transform 0.7s var(--ease);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      .nav-links { display: none; }
+      .studio-body { grid-template-columns: 1fr; }
+      .studio-side, .studio-right { border: none; border-bottom: 1px solid rgba(0, 0, 0, 0.06); }
+      .span-7, .span-5, .span-6, .span-4, .span-8 { grid-column: span 12; }
+      .arch-grid { grid-template-columns: 1fr; }
+      .arch-list { border-right: none; border-bottom: 1px solid var(--line-dark); }
+      .steps { grid-template-columns: 1fr; }
+      .section { padding: 76px 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-dot">TL</span>
+        <span>thu-learn-sdk</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features" data-i18n="nav_features">核心能力</a>
+        <a href="#architecture" data-i18n="nav_arch">统一架构</a>
+        <a href="#playground" data-i18n="nav_cli">命令行</a>
+        <a href="#quickstart" data-i18n="nav_start">快速开始</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="langToggle" class="lang-btn" type="button">EN</button>
+        <a class="nav-cta" href="https://github.com/ziyang-c23/thu-learn-sdk" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">
+          <span>v0.3.0</span>
+          <span>·</span>
+          <span data-i18n="hero_badge">Python 3.11+ 零外部依赖</span>
+        </div>
+        <h1 data-i18n="hero_title">网络学堂与荷塘雨课堂，<br />终于归于一体。</h1>
+        <p class="lead" data-i18n="hero_sub">
+          专为清华大学打造的零依赖 Python SDK、CLI 与本地 Studio Web UI。一套克制统一的 00–05 职能目录，自动无损合成雨课堂课件 PDF、多线程断点续传回放视频，并支持一键全库体检。
+        </p>
+        <div class="hero-cta">
+          <a class="btn-primary" href="#quickstart" data-i18n="cta_start">立即开始</a>
+          <a class="btn-link" href="https://github.com/ziyang-c23/thu-learn-sdk" target="_blank" rel="noopener" data-i18n="cta_github">在 GitHub 查看源码 ›</a>
+        </div>
+
+        <!-- Studio UI Showcase -->
+        <div class="studio-frame reveal">
+          <div class="window-bar">
+            <div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="window-url">http://127.0.0.1:8765 — THU Learn Studio</div>
+            <div class="window-pill" data-i18n="mock_connected">双平台已连接</div>
+          </div>
+          <div class="studio-body">
+            <aside class="studio-side">
+              <div class="side-label" data-i18n="mock_platforms">数据源</div>
+              <div class="side-item active">
+                <span data-i18n="mock_learn">网络学堂</span>
+                <span class="side-badge">learn2018</span>
+              </div>
+              <div class="side-item">
+                <span data-i18n="mock_ykt">荷塘雨课堂</span>
+                <span class="side-badge">pro.yuketang</span>
+              </div>
+              <div class="side-label" data-i18n="mock_semesters">学期归档</div>
+              <div class="side-item"><span>2026-2027-1</span><span class="side-badge">3</span></div>
+              <div class="side-item"><span>2025-2026-2</span><span class="side-badge">5</span></div>
+              <div class="side-item"><span>2025-2026-1</span><span class="side-badge">10</span></div>
+            </aside>
+            <div class="studio-main">
+              <div class="mock-course">
+                <div>
+                  <div class="mock-course-title">量子力学（1） · 20430154</div>
+                  <div class="mock-course-meta" data-i18n="mock_c1">78 份课件 · 14 次作业 · 32 节雨课堂与 27 段回放</div>
+                </div>
+                <div class="tag-row">
+                  <span class="tag ykt">雨课堂已关联</span>
+                  <span class="tag ok">已校验</span>
+                </div>
+              </div>
+              <div class="mock-course">
+                <div>
+                  <div class="mock-course-title">机器学习 · 44100552</div>
+                  <div class="mock-course-meta" data-i18n="mock_c2">16 份课件 · 8 次作业 · 20 份无损合成 PDF</div>
+                </div>
+                <div class="tag-row">
+                  <span class="tag ykt">雨课堂已关联</span>
+                  <span class="tag ok">增量跳过</span>
+                </div>
+              </div>
+              <div class="mock-course">
+                <div>
+                  <div class="mock-course-title">数据结构与算法 · 3180782</div>
+                  <div class="mock-course-meta" data-i18n="mock_c3">未央计划原课名还原 · 15 讲 PDF + 15 段回放</div>
+                </div>
+                <div class="tag-row">
+                  <span class="tag ykt">自动识别学期</span>
+                  <span class="tag ok">已校验</span>
+                </div>
+              </div>
+            </div>
+            <div class="studio-right">
+              <div class="progress-card">
+                <div class="progress-head">
+                  <span data-i18n="mock_stream">并发流同步完成</span>
+                  <span>9.3 MB/s</span>
+                </div>
+                <div class="progress-bar"><div class="progress-fill"></div></div>
+                <div style="font-size:11.5px;color:var(--ink-secondary);" data-i18n="mock_verify">515 份 PDF · 130 段音视频 · 0 损坏</div>
+              </div>
+              <div class="mini-tree">
+                <b>00_课程信息/</b><br />
+                <b>01_公告/</b> 网络学堂 · 雨课堂<br />
+                <b>02_课件与资料/</b> 官方 · PDF<br />
+                <b>03_作业与测验/</b> 提交 · 批改<br />
+                <b>04_回放与视频/</b> 索引 · MP4<br />
+                <b>05_讨论与答疑/</b> 汇总
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Bento Grid -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow" data-i18n="feat_eyebrow">设计哲学</div>
+          <h2 data-i18n="feat_title">轻盈如标准库，稳健如归档引擎。</h2>
+          <p data-i18n="feat_sub">每一项特性都来自真实全学年上百 GB 课程归档的打磨，拒绝臃肿依赖与脆弱脚本。</p>
+        </div>
+
+        <div class="bento">
+          <article class="card span-5 reveal">
+            <div>
+              <div class="card-kicker" data-i18n="b1_k">纯净架构</div>
+              <h3 data-i18n="b1_t">零第三方依赖</h3>
+              <p data-i18n="b1_d">完全基于 Python 3.11+ 标准库构建（urllib、http.server、SSE 进度流与自研 PDF 编译器）。无需虚拟环境、无需 Node 构建，克隆即可运行。</p>
+            </div>
+            <div class="big-stat">0 deps</div>
+          </article>
+
+          <article class="card dark span-7 reveal">
+            <div>
+              <div class="card-kicker" data-i18n="b2_k">高速传输引擎</div>
+              <h3 data-i18n="b2_t">多流并发 + HTTP Range 断点续传</h3>
+              <p data-i18n="b2_d">针对雨课堂单连接约 1 MB/s 限速内置多线程视频并发下载（--video-workers），配合网络学堂与雨课堂双端 HTTP Range 断点续传与 Content-Length 严格校验，断流零浪费。</p>
+            </div>
+            <div class="speed-bars">
+              <div class="speed-row">
+                <div class="speed-row-top"><span data-i18n="b2_s1">单连接串行</span><span>~1.0 MB/s</span></div>
+                <div class="speed-track"><div class="speed-fill-slow"></div></div>
+              </div>
+              <div class="speed-row">
+                <div class="speed-row-top"><span style="color:#fff;" data-i18n="b2_s2">多流并发 + Range 续传</span><span style="color:#fff;">~9.3 MB/s</span></div>
+                <div class="speed-track"><div class="speed-fill-fast"></div></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="card span-6 reveal">
+            <div>
+              <div class="card-kicker" data-i18n="b3_k">无损课件合成</div>
+              <h3 data-i18n="b3_t">纯标准库 JPEG → PDF 1.4</h3>
+              <p data-i18n="b3_d">直接解析雨课堂逐页高清原图尺寸并以 /DCTDecode 无损嵌入标准 PDF，不重压缩、不引入 Pillow/ReportLab，单课 60+ 页课件秒级合成。</p>
+            </div>
+          </article>
+
+          <article class="card span-6 reveal">
+            <div>
+              <div class="card-kicker" data-i18n="b4_k">智能语义识别</div>
+              <h3 data-i18n="b4_t">未央计划还原真实课名与学期</h3>
+              <p data-i18n="b4_d">自动剥离「未央计划」「未央.」等合集前缀并解码网络学堂 HTML 实体，精准匹配跨平台同名课程，合并至同一套目录。</p>
+            </div>
+            <div class="chip-transform">
+              <div class="chip-old">2026春季未央计划 (未央.数据结构与算法)</div>
+              <div class="chip-new">数据结构与算法 · 2025-2026-2</div>
+            </div>
+          </article>
+
+          <article class="card span-7 reveal">
+            <div>
+              <div class="card-kicker" data-i18n="b5_k">可信归档</div>
+              <h3 data-i18n="b5_t">一键全库完整性体检</h3>
+              <p data-i18n="b5_d">内置 thu-learn verify 命令，逐文件检查全部 PDF 头部与 %%EOF 尾标、ZIP/PPTX/DOCX 压缩结构、MP4/MP3 媒体头、残留 .part 临时文件与目录规范。</p>
+            </div>
+            <div class="verify-pills">
+              <span class="verify-pill">PDF ✓</span>
+              <span class="verify-pill">ZIP / Office ✓</span>
+              <span class="verify-pill">MP4 / MP3 ✓</span>
+              <span class="verify-pill">00–05 Layout ✓</span>
+            </div>
+          </article>
+
+          <article class="card tint span-5 reveal">
+            <div>
+              <div class="card-kicker" data-i18n="b6_k">双语 &amp; 隐私安全</div>
+              <h3 data-i18n="b6_t">zh / en 双语与 0600 本地会话</h3>
+              <p data-i18n="b6_d">一键切换中/英文目录名与元数据文档，支持从 Orca 浏览器或 cURL 安全导入 Cookie，会话仅存本机 0600 权限文件，绝不保存明文密码。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dark Showcase: Unified 00-05 Architecture -->
+    <section id="architecture" class="section section-dark">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow" data-i18n="arch_eyebrow">统一职能架构</div>
+          <h2 data-i18n="arch_title">六大一级目录，彻底告别套娃。</h2>
+          <p data-i18n="arch_sub">无论单拉网络学堂、单拉荷塘雨课堂，还是双平台合并归档，每门课都严格共享同一套 00–05 结构，内部按来源清晰分流。</p>
+        </div>
+
+        <div class="arch-shell reveal">
+          <div class="arch-top">
+            <div class="arch-path" id="archPath">lessons/量子力学（1）_20430154/</div>
+            <div class="seg-control" role="tablist" aria-label="Architecture language">
+              <button class="seg-btn active" type="button" data-arch-lang="zh">中文目录</button>
+              <button class="seg-btn" type="button" data-arch-lang="en">English Layout</button>
+            </div>
+          </div>
+          <div class="arch-grid">
+            <div class="arch-list" id="archList"></div>
+            <div class="arch-detail">
+              <h4 id="archDetailTitle"></h4>
+              <p id="archDetailDesc"></p>
+              <div class="arch-files" id="archDetailFiles"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive CLI Playground -->
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-head center reveal">
+          <div class="eyebrow" data-i18n="cli_eyebrow">交互式命令构建</div>
+          <h2 data-i18n="cli_title">按需组合，一条命令直达。</h2>
+          <p data-i18n="cli_sub">支持多学期批量拉取、关键词排除、并发视频流调优、全库校验与 Python SDK 原生集成。</p>
+        </div>
+
+        <div class="cli-box reveal">
+          <div class="cli-tabs" id="cliTabs">
+            <button class="cli-tab active" type="button" data-mode="sync" data-i18n="tab_sync">双平台同步</button>
+            <button class="cli-tab" type="button" data-mode="ykt" data-i18n="tab_ykt">荷塘雨课堂</button>
+            <button class="cli-tab" type="button" data-mode="verify" data-i18n="tab_verify">全库体检</button>
+            <button class="cli-tab" type="button" data-mode="sdk">Python SDK</button>
+          </div>
+          <div class="cli-flags" id="cliFlags"></div>
+          <div class="code-stage">
+            <button class="copy-btn" id="copyBtn" type="button" data-i18n="btn_copy">复制</button>
+            <pre><code id="cliOutput"></code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section id="quickstart" class="section" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow" data-i18n="qs_eyebrow">三步上手</div>
+          <h2 data-i18n="qs_title">一分钟开始归档。</h2>
+        </div>
+
+        <div class="steps reveal">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <h4 data-i18n="qs_1_t">克隆即用</h4>
+            <p data-i18n="qs_1_d">仅需 Python 3.11+，无任何第三方包安装等待。</p>
+            <div class="step-code">git clone https://github.com/ziyang-c23/thu-learn-sdk.git<br />cd thu-learn-sdk</div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <h4 data-i18n="qs_2_t">安全导入会话</h4>
+            <p data-i18n="qs_2_d">从浏览器一键导入网络学堂与荷塘雨课堂会话，本地 0600 持久化。</p>
+            <div class="step-code">PYTHONPATH=src python3 -m thu_learn_sdk.cli login --from-orca<br />PYTHONPATH=src python3 -m thu_learn_sdk.cli ykt login --from-orca</div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <h4 data-i18n="qs_3_t">启动 Studio UI 或 CLI</h4>
+            <p data-i18n="qs_3_d">打开本地可视化界面挑选课程，或直接命令行批量同步并体检。</p>
+            <div class="step-code">PYTHONPATH=src python3 -m thu_learn_sdk.cli ui --port 8765</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>© 2026 thu-learn-sdk · MIT License · Designed with restraint for Tsinghua learners.</div>
+      <div class="footer-links">
+        <a href="https://github.com/ziyang-c23/thu-learn-sdk" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/ziyang-c23/thu-learn-sdk/issues" target="_blank" rel="noopener">Issues</a>
+        <a href="https://github.com/ziyang-c23/thu-learn-sdk/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const I18N = {
+      zh: {
+        nav_features: "核心能力", nav_arch: "统一架构", nav_cli: "命令行", nav_start: "快速开始",
+        hero_badge: "Python 3.11+ 零外部依赖",
+        hero_title: "网络学堂与荷塘雨课堂，<br />终于归于一体。",
+        hero_sub: "专为清华大学打造的零依赖 Python SDK、CLI 与本地 Studio Web UI。一套克制统一的 00–05 职能目录，自动无损合成雨课堂课件 PDF、多线程断点续传回放视频，并支持一键全库体检。",
+        cta_start: "立即开始", cta_github: "在 GitHub 查看源码 ›",
+        mock_connected: "双平台已连接", mock_platforms: "数据源", mock_learn: "网络学堂", mock_ykt: "荷塘雨课堂",
+        mock_semesters: "学期归档",
+        mock_c1: "78 份课件 · 14 次作业 · 32 节雨课堂与 27 段回放",
+        mock_c2: "16 份课件 · 8 次作业 · 20 份无损合成 PDF",
+        mock_c3: "未央计划原课名还原 · 15 讲 PDF + 15 段回放",
+        mock_stream: "并发流同步完成", mock_verify: "515 份 PDF · 130 段音视频 · 0 损坏",
+        feat_eyebrow: "设计哲学", feat_title: "轻盈如标准库，稳健如归档引擎。",
+        feat_sub: "每一项特性都来自真实全学年上百 GB 课程归档的打磨，拒绝臃肿依赖与脆弱脚本。",
+        b1_k: "纯净架构", b1_t: "零第三方依赖", b1_d: "完全基于 Python 3.11+ 标准库构建（urllib、http.server、SSE 进度流与自研 PDF 编译器）。无需虚拟环境、无需 Node 构建，克隆即可运行。",
+        b2_k: "高速传输引擎", b2_t: "多流并发 + HTTP Range 断点续传", b2_d: "针对雨课堂单连接约 1 MB/s 限速内置多线程视频并发下载（--video-workers），配合网络学堂与雨课堂双端 HTTP Range 断点续传与 Content-Length 严格校验，断流零浪费。",
+        b2_s1: "单连接串行", b2_s2: "多流并发 + Range 续传",
+        b3_k: "无损课件合成", b3_t: "纯标准库 JPEG → PDF 1.4", b3_d: "直接解析雨课堂逐页高清原图尺寸并以 /DCTDecode 无损嵌入标准 PDF，不重压缩、不引入 Pillow/ReportLab，单课 60+ 页课件秒级合成。",
+        b4_k: "智能语义识别", b4_t: "未央计划还原真实课名与学期", b4_d: "自动剥离「未央计划」「未央.」等合集前缀并解码网络学堂 HTML 实体，精准匹配跨平台同名课程，合并至同一套目录。",
+        b5_k: "可信归档", b5_t: "一键全库完整性体检", b5_d: "内置 thu-learn verify 命令，逐文件检查全部 PDF 头部与 %%EOF 尾标、ZIP/PPTX/DOCX 压缩结构、MP4/MP3 媒体头、残留 .part 临时文件与目录规范。",
+        b6_k: "双语 & 隐私安全", b6_t: "zh / en 双语与 0600 本地会话", b6_d: "一键切换中/英文目录名与元数据文档，支持从 Orca 浏览器或 cURL 安全导入 Cookie，会话仅存本机 0600 权限文件，绝不保存明文密码。",
+        arch_eyebrow: "统一职能架构", arch_title: "六大一级目录，彻底告别套娃。",
+        arch_sub: "无论单拉网络学堂、单拉荷塘雨课堂，还是双平台合并归档，每门课都严格共享同一套 00–05 结构，内部按来源清晰分流。",
+        cli_eyebrow: "交互式命令构建", cli_title: "按需组合，一条命令直达。",
+        cli_sub: "支持多学期批量拉取、关键词排除、并发视频流调优、全库校验与 Python SDK 原生集成。",
+        tab_sync: "双平台同步", tab_ykt: "荷塘雨课堂", tab_verify: "全库体检",
+        btn_copy: "复制", btn_copied: "已复制",
+        qs_eyebrow: "三步上手", qs_title: "一分钟开始归档。",
+        qs_1_t: "克隆即用", qs_1_d: "仅需 Python 3.11+，无任何第三方包安装等待。",
+        qs_2_t: "安全导入会话", qs_2_d: "从浏览器一键导入网络学堂与荷塘雨课堂会话，本地 0600 持久化。",
+        qs_3_t: "启动 Studio UI 或 CLI", qs_3_d: "打开本地可视化界面挑选课程，或直接命令行批量同步并体检。"
+      },
+      en: {
+        nav_features: "Features", nav_arch: "Architecture", nav_cli: "CLI Builder", nav_start: "Quick Start",
+        hero_badge: "Python 3.11+ · Zero Dependencies",
+        hero_title: "Web Learning &amp; Rain Classroom,<br />finally unified.",
+        hero_sub: "A zero-dependency Python SDK, CLI, and local Studio Web UI crafted for Tsinghua University. One clean 00–05 functional tree, lossless slide-to-PDF compilation, concurrent resumable video downloads, and one-command integrity verification.",
+        cta_start: "Get Started", cta_github: "View on GitHub ›",
+        mock_connected: "Both Platforms Live", mock_platforms: "Sources", mock_learn: "Web Learning", mock_ykt: "Rain Classroom",
+        mock_semesters: "Semesters",
+        mock_c1: "78 files · 14 assignments · 32 lectures & 27 replays",
+        mock_c2: "16 files · 8 assignments · 20 lossless compiled PDFs",
+        mock_c3: "Clean course title · 15 slide PDFs + 15 replays",
+        mock_stream: "Parallel Sync Complete", mock_verify: "515 PDFs · 130 Media · 0 Corrupt",
+        feat_eyebrow: "Philosophy", feat_title: "Light as stdlib. Solid as an archival engine.",
+        feat_sub: "Battle-tested across 100+ GB of real Tsinghua coursework, designed with restraint and zero external dependencies.",
+        b1_k: "Pure Foundation", b1_t: "Zero external dependencies", b1_d: "Built exclusively on Python 3.11+ stdlib — urllib, http.server, SSE progress streams, and a custom PDF 1.4 compiler. Clone and run instantly.",
+        b2_k: "High-Throughput Engine", b2_t: "Concurrent streams + HTTP Range resume", b2_d: "Bypasses Rain Classroom's ~1 MB/s per-stream cap with multi-stream video workers (--video-workers), paired with HTTP Range resume and Content-Length checks on both platforms.",
+        b2_s1: "Single-stream serial", b2_s2: "Multi-stream + Range resume",
+        b3_k: "Lossless Compilation", b3_t: "Stdlib JPEG → PDF 1.4 compiler", b3_d: "Parses JPEG dimensions directly and embeds raw /DCTDecode streams with zero recompression and zero Pillow/ReportLab bloat.",
+        b4_k: "Smart Normalization", b4_t: "Clean course titles & cross-platform merge", b4_d: "Automatically strips umbrella prefixes (like Weiyang Plan), decodes HTML entities, infers semester IDs, and merges matching Web Learning and Rain Classroom classes.",
+        b5_k: "Verified Archives", b5_t: "One-command integrity audit", b5_d: "Run thu-learn verify to validate every PDF header/EOF, ZIP/Office archive, MP4/MP3 media signature, leftover .part files, and 00–05 layout compliance.",
+        b6_k: "Bilingual & Private", b6_t: "zh / en layouts & 0600 local sessions", b6_d: "Switch seamlessly between Chinese and English directory structures. Sessions are stored locally with 0600 permissions; plaintext passwords are never saved.",
+        arch_eyebrow: "Unified Architecture", arch_title: "Six top-level folders. Zero nested clutter.",
+        arch_sub: "Whether syncing Web Learning, Rain Classroom, or both together, every course shares one flat 00–05 functional tree with clean source separation inside.",
+        cli_eyebrow: "Interactive Builder", cli_title: "Compose once. Archive entire semesters.",
+        cli_sub: "Multi-semester sync, keyword exclusions, parallel video workers, archive verification, and first-class Python SDK support.",
+        tab_sync: "Dual-Platform Sync", tab_ykt: "Rain Classroom", tab_verify: "Verify Archive",
+        btn_copy: "Copy", btn_copied: "Copied",
+        qs_eyebrow: "Three Steps", qs_title: "Archive your semester in a minute.",
+        qs_1_t: "Clone and run", qs_1_d: "Requires only Python 3.11+. No virtualenv or build step needed.",
+        qs_2_t: "Import session safely", qs_2_d: "Import Web Learning and Rain Classroom cookies with 0600 local storage.",
+        qs_3_t: "Launch Studio UI or CLI", qs_3_d: "Pick courses visually in your browser or automate full-year backups via CLI."
+      }
+    };
+
+    const ARCH_DATA = {
+      zh: {
+        path: "lessons/量子力学（1）_20430154/",
+        items: [
+          {
+            key: "00_课程信息",
+            tag: "元数据",
+            title: "00_课程信息 — 课程档案与全量学习日志",
+            desc: "集中保存网络学堂教学大纲、主讲教师、学分学时，以及荷塘雨课堂班级信息与分页拉取的完整教学活动日志。",
+            files: "00_课程信息/\n├── 网络学堂_课程信息.md\n├── 雨课堂_班级信息.md\n└── 雨课堂_学习日志.md"
+          },
+          {
+            key: "01_公告",
+            tag: "双端",
+            title: "01_公告 — 公告全文、附件与内嵌图片",
+            desc: "按来源分置于 网络学堂/ 与 雨课堂/，自动解码 Base64 公告正文并抓取内嵌二维码与附件原件。",
+            files: "01_公告/\n├── 网络学堂/\n│   ├── 公告汇总.md\n│   ├── 公告正文/\n│   └── 附件与图片/\n└── 雨课堂/\n    └── 公告汇总.md"
+          },
+          {
+            key: "02_课件与资料",
+            tag: "PDF 合成",
+            title: "02_课件与资料 — 官方原件与无损合成 PDF",
+            desc: "网络学堂按教师分类保留原始 PPTX/PDF/ZIP；雨课堂逐页原图自动无损编译为单份 PDF，并保留线上章节目录。",
+            files: "02_课件与资料/\n├── 网络学堂/<官方分类>/\n│   ├── 第01讲_绪论.pptx\n│   └── 参考书目.pdf\n└── 雨课堂/\n    ├── 课堂课件/<日期_堂次>/*.pdf\n    ├── 课后课件/<标题>/*.pdf\n    └── 线上章节/章节目录.md"
+          },
+          {
+            key: "03_作业与测验",
+            tag: "提交留档",
+            title: "03_作业与测验 — 题目、本人提交、批改与雨课堂习题",
+            desc: "完整归档每一次网络学堂作业说明、题目附件、个人提交版本与助教批改反馈，以及雨课堂测验与随堂习题。",
+            files: "03_作业与测验/\n├── 网络学堂/01_第一次作业/\n│   ├── 作业详情.md\n│   ├── 题目附件/\n│   ├── 我的提交/\n│   └── 答案与批改/\n└── 雨课堂/\n    ├── 试卷与测验记录.md\n    └── 随堂习题汇总.md"
+          },
+          {
+            key: "04_回放与视频",
+            tag: "并发续传",
+            title: "04_回放与视频 — 索引清单、课堂回放与慕课视频",
+            desc: "即使暂不下载大视频也会自动生成完整回放与时长索引；开启 --videos 后支持多线程 HTTP Range 断点续传。",
+            files: "04_回放与视频/\n└── 雨课堂/\n    ├── 回放与视频索引.md\n    ├── 课堂回放/*.mp4 | *.mp3\n    └── 慕课视频/*.mp4"
+          },
+          {
+            key: "05_讨论与答疑",
+            tag: "互动",
+            title: "05_讨论与答疑 — 课程讨论区归档",
+            desc: "将网络学堂课程讨论区帖子、作者、回复数与更新时间整理为可读 Markdown 汇总。",
+            files: "05_讨论与答疑/\n└── 讨论汇总.md"
+          }
+        ]
+      },
+      en: {
+        path: "lessons/A General Introduction to Economics_10510273/",
+        items: [
+          {
+            key: "00_Course_Info",
+            tag: "Metadata",
+            title: "00_Course_Info — Course metadata & activity logs",
+            desc: "Stores Web Learning syllabus, instructor details, credits, plus Rain Classroom metadata and full paginated learning logs.",
+            files: "00_Course_Info/\n├── learn_course_info.md\n├── yuketang_classroom_info.md\n└── yuketang_activity_log.md"
+          },
+          {
+            key: "01_Notices",
+            tag: "Dual-source",
+            title: "01_Notices — Announcements, attachments & QR images",
+            desc: "Cleanly separates learn/ and yuketang/ announcements, decoding rich HTML bodies and archiving embedded images.",
+            files: "01_Notices/\n├── learn/\n│   ├── notices.md\n│   ├── bodies/\n│   └── attachments/\n└── yuketang/\n    └── notices.md"
+          },
+          {
+            key: "02_Courseware",
+            tag: "Lossless PDF",
+            title: "02_Courseware — Original files & compiled slide PDFs",
+            desc: "Preserves original filenames from Web Learning and compiles Rain Classroom slide images losslessly into readable PDFs.",
+            files: "02_Courseware/\n├── learn/<Category>/\n│   └── Lecture_01.pptx\n└── yuketang/\n    ├── Lectures/<Date_Title>/*.pdf\n    ├── Courseware_Cards/*.pdf\n    └── Online_Chapters/chapters.md"
+          },
+          {
+            key: "03_Assignments",
+            tag: "Submissions",
+            title: "03_Assignments — Prompts, submissions, grades & quizzes",
+            desc: "Archives every prompt, attachment, your submitted file, instructor feedback, and Rain Classroom quizzes/in-class problems.",
+            files: "03_Assignments/\n├── learn/01_Homework_1/\n│   ├── assignment.md\n│   ├── attachments/\n│   ├── my_submission/\n│   └── feedback/\n└── yuketang/\n    ├── quizzes.md\n    └── in_class_problems.md"
+          },
+          {
+            key: "04_Videos_and_Replays",
+            tag: "Resumable",
+            title: "04_Videos_and_Replays — Replay index & concurrent MP4s",
+            desc: "Always builds a complete replay duration index; enable --videos for concurrent HTTP Range resumable downloads.",
+            files: "04_Videos_and_Replays/\n└── yuketang/\n    ├── replays_index.md\n    ├── Lecture_Replays/*.mp4\n    └── MOOC_Videos/*.mp4"
+          },
+          {
+            key: "05_Discussions",
+            tag: "Forum",
+            title: "05_Discussions — Course forum archive",
+            desc: "Summarizes course discussion threads, authors, reply counts, and timestamps in clean Markdown.",
+            files: "05_Discussions/\n└── discussions.md"
+          }
+        ]
+      }
+    };
+
+    let pageLang = "zh";
+    let archLang = "zh";
+    let archIndex = 0;
+    let cliMode = "sync";
+    const cliFlags = {
+      flat: true,
+      yuketang: true,
+      videos: false,
+      en: false,
+      multiSem: true,
+      workers8: true
+    };
+
+    function applyPageLang() {
+      document.documentElement.lang = pageLang === "zh" ? "zh-CN" : "en";
+      document.getElementById("langToggle").textContent = pageLang === "zh" ? "EN" : "中文";
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.getAttribute("data-i18n");
+        if (I18N[pageLang][key]) {
+          el.innerHTML = I18N[pageLang][key];
+        }
+      });
+      renderCli();
+    }
+
+    function renderArch() {
+      const data = ARCH_DATA[archLang];
+      document.getElementById("archPath").textContent = data.path;
+      const list = document.getElementById("archList");
+      list.innerHTML = "";
+      data.items.forEach((it, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "arch-row" + (idx === archIndex ? " active" : "");
+        btn.innerHTML = `<span>${it.key}/</span><span style="font-family:var(--font-sans);font-size:11px;opacity:0.7;">${it.tag}</span>`;
+        btn.addEventListener("click", () => { archIndex = idx; renderArch(); });
+        list.appendChild(btn);
+      });
+      const cur = data.items[archIndex];
+      document.getElementById("archDetailTitle").textContent = cur.title;
+      document.getElementById("archDetailDesc").textContent = cur.desc;
+      document.getElementById("archDetailFiles").textContent = cur.files;
+    }
+
+    function renderCli() {
+      const flagsBox = document.getElementById("cliFlags");
+      const out = document.getElementById("cliOutput");
+      flagsBox.innerHTML = "";
+
+      if (cliMode === "sync") {
+        const defs = [
+          ["multiSem", "-s 2025-2026-1 -s 2025-2026-2"],
+          ["flat", "--flat"],
+          ["yuketang", "--yuketang"],
+          ["videos", "--ykt-videos"],
+          ["workers8", "--video-workers 8"],
+          ["en", "--lang en"]
+        ];
+        defs.forEach(([k, label]) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "flag-chip" + (cliFlags[k] ? " on" : "");
+          b.textContent = label;
+          b.addEventListener("click", () => { cliFlags[k] = !cliFlags[k]; renderCli(); });
+          flagsBox.appendChild(b);
+        });
+        const parts = ["thu-learn sync"];
+        if (cliFlags.multiSem) parts.push("-s 2025-2026-1 -s 2025-2026-2");
+        parts.push("-o ~/Downloads/lessons");
+        if (cliFlags.flat) parts.push("--flat");
+        if (cliFlags.yuketang) parts.push("--yuketang");
+        if (cliFlags.videos && cliFlags.yuketang) parts.push("--ykt-videos");
+        if (cliFlags.workers8 && cliFlags.yuketang) parts.push("--video-workers 8");
+        if (cliFlags.en) parts.push("--lang en");
+        out.textContent = parts.join(" \\\n  ");
+      } else if (cliMode === "ykt") {
+        const defs = [
+          ["multiSem", "-s 2025-2026-1"],
+          ["flat", "--flat"],
+          ["videos", "--videos"],
+          ["workers8", "--video-workers 8"],
+          ["en", "--lang en"]
+        ];
+        defs.forEach(([k, label]) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "flag-chip" + (cliFlags[k] ? " on" : "");
+          b.textContent = label;
+          b.addEventListener("click", () => { cliFlags[k] = !cliFlags[k]; renderCli(); });
+          flagsBox.appendChild(b);
+        });
+        const parts = ["thu-learn ykt sync"];
+        if (cliFlags.multiSem) parts.push("-s 2025-2026-1");
+        parts.push("--exclude 深度学习", "-o ~/Downloads/lessons");
+        if (cliFlags.flat) parts.push("--flat");
+        if (cliFlags.videos) parts.push("--videos");
+        if (cliFlags.workers8) parts.push("--video-workers 8");
+        if (cliFlags.en) parts.push("--lang en");
+        out.textContent = parts.join(" \\\n  ");
+      } else if (cliMode === "verify") {
+        out.textContent =
+`# ${pageLang === "zh" ? "一键校验全部 PDF / Office / ZIP / MP4 / MP3 与 00–05 目录规范" : "Audit all PDFs, Office/ZIP archives, MP4/MP3 media, and 00–05 layouts"}
+thu-learn verify ~/Downloads/lessons
+
+# ${pageLang === "zh" ? "输出 JSON 报告以便 CI 或脚本解析" : "Emit machine-readable JSON report"}
+thu-learn verify ~/Downloads/lessons --json`;
+      } else {
+        out.textContent =
+`from thu_learn_sdk import CourseSyncer, LearnClient, SyncOptions, verify_archive
+
+client = LearnClient()
+client.login_from_orca_browser()
+
+courses = client.get_courses("2025-2026-1")
+summary = CourseSyncer(client).sync_courses(
+    courses,
+    SyncOptions(
+        output_dir="~/Downloads/lessons",
+        flat_output=True,
+        include_yuketang=True,
+        yuketang_download_videos=True,
+        yuketang_video_workers=8,
+    ),
+)
+
+report = verify_archive("~/Downloads/lessons")
+assert report.ok, report.to_dict()`;
+      }
+    }
+
+    document.getElementById("langToggle").addEventListener("click", () => {
+      pageLang = pageLang === "zh" ? "en" : "zh";
+      applyPageLang();
+    });
+
+    document.querySelectorAll("[data-arch-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        archLang = btn.getAttribute("data-arch-lang");
+        document.querySelectorAll("[data-arch-lang]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderArch();
+      });
+    });
+
+    document.querySelectorAll("#cliTabs .cli-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        cliMode = tab.getAttribute("data-mode");
+        document.querySelectorAll("#cliTabs .cli-tab").forEach((t) => t.classList.toggle("active", t === tab));
+        renderCli();
+      });
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+      const text = document.getElementById("cliOutput").textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        const btn = document.getElementById("copyBtn");
+        btn.textContent = I18N[pageLang].btn_copied;
+        setTimeout(() => { btn.textContent = I18N[pageLang].btn_copy; }, 1600);
+      } catch (_) {}
+    });
+
+    // Smooth scroll reveal
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) e.target.classList.add("visible"); });
+    }, { threshold: 0.12 });
+    document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
+
+    renderArch();
+    renderCli();
+  </script>
+</body>
+</html>

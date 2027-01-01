@@ -366,6 +366,7 @@ class CourseSyncer:
                     max_file_size_mb=options.max_file_size_mb,
                     flat_output=True,
                     language=layout.lang,
+                    video_workers=options.yuketang_video_workers,
                 )
                 ykt_sum = YuketangSyncer(ykt_client).sync_classroom_to_dir(
                     classroom=matched_ykt,

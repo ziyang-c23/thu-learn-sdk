@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thu-learn-sdk"
-version = "0.1.0"
-description = "Tsinghua Web Learning (learn.tsinghua.edu.cn) Python SDK, CLI, and local Web UI for full course archival."
+version = "0.3.0"
+description = "Zero-dependency Python SDK, CLI, and local Web UI for archiving Tsinghua Web Learning and Rain Classroom courses."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

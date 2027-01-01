@@ -7,6 +7,7 @@ import json
 import shutil
 import ssl
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -885,6 +886,80 @@ class YuketangSyncer:
 
         # 1. Live & recorded lectures -> 02_课件与资料/雨课堂/课堂课件/ + 04_回放与视频/雨课堂/课堂回放/
         if options.include_lessons and lessons:
+            prefetched_details: dict[int, YuketangLessonDetail] = {}
+            pre_downloaded_keys: set[str] = set()
+            video_workers = max(1, int(getattr(options, "video_workers", 1) or 1))
+            if options.download_videos and video_workers > 1 and len(lessons) > 1:
+                max_bytes = options.max_file_size_mb * 1024 * 1024 if options.max_file_size_mb > 0 else 0
+                pending_vids: list[tuple[str, str, str]] = []
+                for l_idx, act in enumerate(lessons, 1):
+                    date_str = _fmt_date_ms(act.create_time_ms)
+                    folder_name = sanitize_filename(
+                        f"{l_idx:02d}_{date_str}_{act.title}" if date_str else f"{l_idx:02d}_{act.title}",
+                        fallback=f"lesson_{l_idx:02d}",
+                    )
+                    try:
+                        det = self.client.get_lesson_detail(
+                            act.courseware_id, classroom.classroom_id, uv_id=classroom.university_id
+                        )
+                        prefetched_details[l_idx] = det
+                    except Exception:
+                        continue
+                    for r_idx, rep in enumerate(det.replays, 1):
+                        ext = ".mp3" if ".mp3" in rep.url.lower() else ".mp4"
+                        vid_name = sanitize_filename(
+                            f"{folder_name}_part{r_idx}{ext}" if len(det.replays) > 1 else f"{folder_name}{ext}"
+                        )
+                        rkey = f"lesson_replay:{det.lesson_id}:{rep.id or r_idx}"
+                        existing = dl_records.get(rkey)
+                        if options.skip_existing and existing:
+                            p = self._resolve_path(target_dir, str(existing.get("path", "")))
+                            if p.exists() and p.stat().st_size > 0:
+                                continue
+                        pending_vids.append((rkey, vid_name, rep.url))
+
+                if pending_vids:
+                    man_lock = threading.Lock()
+
+                    def _dl_replay(item: tuple[str, str, str]) -> None:
+                        rkey, vid_name, rurl = item
+                        try:
+                            saved, size_w = self.client.download_file(rurl, dest_dir=lecture_replays_dir, filename=vid_name)
+                            if max_bytes and size_w > max_bytes:
+                                saved.unlink(missing_ok=True)
+                                with man_lock:
+                                    sum_obj.videos_skipped += 1
+                                return
+                            with man_lock:
+                                dl_records[rkey] = {"path": self._to_rel_path(target_dir, saved), "size": size_w}
+                                pre_downloaded_keys.add(rkey)
+                                sum_obj.videos_downloaded += 1
+                                sum_obj.bytes_downloaded += size_w
+                                self._save_manifest(target_dir, manifest)
+                            emit_fn(
+                                SyncEvent(
+                                    kind="file_done",
+                                    course_id=classroom.classroom_id,
+                                    course_name=classroom.display_name,
+                                    item=saved.name,
+                                    message=(
+                                        f"Downloaded Rain Classroom replay: {saved.name}"
+                                        if is_en
+                                        else f"已下载雨课堂回放：{saved.name}"
+                                    ),
+                                    bytes_done=size_w,
+                                    bytes_total=size_w,
+                                )
+                            )
+                        except Exception as exc:
+                            with man_lock:
+                                sum_obj.errors.append(
+                                    f"[{classroom.display_name}] Replay download failed ({vid_name}): {exc}"
+                                )
+
+                    with ThreadPoolExecutor(max_workers=min(video_workers, len(pending_vids))) as pool:
+                        list(pool.map(_dl_replay, pending_vids))
+
             for l_idx, act in enumerate(lessons, 1):
                 date_str = _fmt_date_ms(act.create_time_ms)
                 folder_name = sanitize_filename(
@@ -908,7 +983,7 @@ class YuketangSyncer:
                     )
                 )
                 try:
-                    detail = self.client.get_lesson_detail(
+                    detail = prefetched_details.get(l_idx) or self.client.get_lesson_detail(
                         act.courseware_id, classroom.classroom_id, uv_id=classroom.university_id
                     )
                     rep_rows, prob_lines = self._archive_lesson(
@@ -924,6 +999,7 @@ class YuketangSyncer:
                         layout=layout,
                         summary=sum_obj,
                         emit=emit_fn,
+                        pre_downloaded_keys=pre_downloaded_keys,
                     )
                     all_replay_rows.extend(rep_rows)
                     if prob_lines:
@@ -1020,6 +1096,7 @@ class YuketangSyncer:
         layout: CourseLayout,
         summary: YuketangSyncSummary,
         emit: EventCallback,
+        pre_downloaded_keys: set[str] | None = None,
     ) -> tuple[list[str], list[str]]:
         is_en = layout.lang == "en"
         pdf_links: list[tuple[str, str]] = []
@@ -1061,11 +1138,12 @@ class YuketangSyncer:
             dur = _fmt_duration_ms(rep.duration_ms)
             if options.download_videos:
                 existing = dl_records.get(rkey)
-                if options.skip_existing and existing:
+                if (options.skip_existing or (pre_downloaded_keys and rkey in pre_downloaded_keys)) and existing:
                     p = self._resolve_path(root_dir, str(existing.get("path", "")))
                     if p.exists() and p.stat().st_size > 0:
                         existing["path"] = self._to_rel_path(root_dir, p)
-                        summary.videos_skipped += 1
+                        if not (pre_downloaded_keys and rkey in pre_downloaded_keys):
+                            summary.videos_skipped += 1
                         rel_vid = f"{layout.dir_lecture_replays}/{p.name}"
                         replay_links.append(f"- {p.name} ({dur}) → `{layout.dir_videos}/{layout.src_ykt}/{rel_vid}`")
                         replay_table_rows.append(

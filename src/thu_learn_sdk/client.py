@@ -645,9 +645,9 @@ class LearnClient:
         preferred_filename: str | None = None,
         progress_cb: Callable[[int, int], None] | None = None,
         expected_size: int = 0,
-        max_retries: int = 3,
+        max_retries: int = 5,
     ) -> tuple[Path, int]:
-        """Stream a file to dest_dir with Content-Length verification and retries.
+        """Stream a file to dest_dir with HTTP Range resume, Content-Length verification, and retries.
 
         Uses Content-Disposition when available. Returns (path, size_bytes).
         """
@@ -657,15 +657,25 @@ class LearnClient:
 
         from .html_utils import sanitize_filename
 
+        known_tmp: Path | None = (
+            dest_dir / f".{sanitize_filename(preferred_filename)}.part"
+            if preferred_filename and "." in preferred_filename
+            else None
+        )
+
         for attempt in range(1, attempts + 1):
-            tmp: Path | None = None
+            tmp: Path | None = known_tmp
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                existing_offset = tmp.stat().st_size if (tmp and tmp.exists()) else 0
+                req_headers = {"User-Agent": USER_AGENT}
+                if existing_offset > 0:
+                    req_headers["Range"] = f"bytes={existing_offset}-"
+                req = urllib.request.Request(url, headers=req_headers)
                 with self._opener.open(req, timeout=max(self.timeout, 120.0)) as resp:
+                    status = getattr(resp, "status", 200)
                     ct = (resp.headers.get("Content-Type") or "").lower()
                     cd_name = decode_content_disposition_filename(resp.headers.get("Content-Disposition"))
                     content_length = int(resp.headers.get("Content-Length") or 0)
-                    required_size = content_length if content_length > 0 else max(0, int(expected_size))
                     filename = preferred_filename or cd_name or "downloaded_file"
                     # If server returned an HTML login/error page instead of binary when not expecting HTML
                     if "text/html" in ct and not filename.lower().endswith((".html", ".htm")):
@@ -688,10 +698,29 @@ class LearnClient:
                     safe_name = sanitize_filename(filename)
                     target = dest_dir / safe_name
                     tmp = target.with_name(f".{target.name}.part")
-                    written = 0
-                    with tmp.open("wb") as fh:
+                    known_tmp = tmp
+
+                    resuming = status == 206 and existing_offset > 0 and tmp.exists() and tmp.stat().st_size == existing_offset
+                    if resuming:
+                        cr = resp.headers.get("Content-Range") or ""
+                        total_from_cr = 0
+                        if "/" in cr:
+                            tail = cr.rsplit("/", 1)[1].strip()
+                            if tail.isdigit():
+                                total_from_cr = int(tail)
+                        required_size = total_from_cr or (
+                            existing_offset + content_length if content_length > 0 else max(0, int(expected_size))
+                        )
+                        written = existing_offset
+                        mode = "ab"
+                    else:
+                        required_size = content_length if content_length > 0 else max(0, int(expected_size))
+                        written = 0
+                        mode = "wb"
+
+                    with tmp.open(mode) as fh:
                         while True:
-                            chunk = resp.read(65536)
+                            chunk = resp.read(262144)
                             if not chunk:
                                 break
                             fh.write(chunk)
@@ -710,18 +739,23 @@ class LearnClient:
                     tmp.unlink(missing_ok=True)
                 raise
             except urllib.error.HTTPError as exc:
-                if tmp and tmp.exists():
-                    tmp.unlink(missing_ok=True)
-                if 400 <= exc.code < 500:
+                if exc.code == 416:
+                    if tmp and tmp.exists():
+                        tmp.unlink(missing_ok=True)
+                    last_exc = exc
+                elif 400 <= exc.code < 500:
+                    if tmp and tmp.exists():
+                        tmp.unlink(missing_ok=True)
                     raise
-                last_exc = exc
+                else:
+                    last_exc = exc
             except Exception as exc:
-                if tmp and tmp.exists():
-                    tmp.unlink(missing_ok=True)
                 last_exc = exc
 
             if attempt < attempts:
-                time.sleep(min(2 * attempt, 5))
+                time.sleep(min(2 * attempt, 8))
 
+        if known_tmp and known_tmp.exists():
+            known_tmp.unlink(missing_ok=True)
         assert last_exc is not None
         raise last_exc
