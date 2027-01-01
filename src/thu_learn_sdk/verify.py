@@ -58,7 +58,11 @@ class VerifyReport:
 
 def _discover_course_dirs(root: Path) -> list[Path]:
     """Find archived course directories (single course dir, flat root, or semester-nested root)."""
-    if (root / ".thu_learn_manifest.json").exists() or (root / ".yuketang_manifest.json").exists():
+    if (
+        (root / ".thu_learn_manifest.json").exists()
+        or (root / ".yuketang_manifest.json").exists()
+        or any((root / m).is_dir() for m in (_ZH_DIRS | _EN_DIRS))
+    ):
         return [root]
     subdirs = [p for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(".")]
     found: list[Path] = []
