@@ -265,7 +265,7 @@
     }
     .studio-body {
       display: grid;
-      grid-template-columns: 230px 1fr 270px;
+      grid-template-columns: 205px 1fr 240px;
       min-height: 360px;
     }
     .studio-side {
@@ -337,7 +337,9 @@
     .tag-row {
       display: flex;
       gap: 6px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+      align-items: center;
       justify-content: flex-end;
     }
     .tag {
@@ -347,6 +349,7 @@
       border-radius: 999px;
       background: var(--surface-soft);
       color: var(--ink-secondary);
+      white-space: nowrap;
     }
     .tag.ykt { background: rgba(110, 40, 155, 0.09); color: var(--purple); }
     .tag.ok { background: rgba(29, 154, 76, 0.1); color: var(--green); }
@@ -881,32 +884,32 @@
             <div class="studio-main">
               <div class="mock-course">
                 <div>
-                  <div class="mock-course-title">量子力学（1） · 20430154</div>
-                  <div class="mock-course-meta" data-i18n="mock_c1">78 份课件 · 14 次作业 · 32 节雨课堂与 27 段回放</div>
+                  <div class="mock-course-title" data-i18n="mock_t1">线性代数 · 10421324</div>
+                  <div class="mock-course-meta" data-i18n="mock_c1">24 份课件 · 12 次作业 · 20 份无损 PDF</div>
                 </div>
                 <div class="tag-row">
-                  <span class="tag ykt">雨课堂已关联</span>
-                  <span class="tag ok">已校验</span>
+                  <span class="tag ykt" data-i18n="tag_ykt">雨课堂已关联</span>
+                  <span class="tag ok" data-i18n="tag_ok">已校验</span>
                 </div>
               </div>
               <div class="mock-course">
                 <div>
-                  <div class="mock-course-title">机器学习 · 44100552</div>
-                  <div class="mock-course-meta" data-i18n="mock_c2">16 份课件 · 8 次作业 · 20 份无损合成 PDF</div>
+                  <div class="mock-course-title" data-i18n="mock_t2">微积分 A(1) · 10421055</div>
+                  <div class="mock-course-meta" data-i18n="mock_c2">32 份课件 · 16 次作业 · 28 段课堂回放</div>
                 </div>
                 <div class="tag-row">
-                  <span class="tag ykt">雨课堂已关联</span>
-                  <span class="tag ok">增量跳过</span>
+                  <span class="tag ykt" data-i18n="tag_ykt">雨课堂已关联</span>
+                  <span class="tag ok" data-i18n="tag_skip">增量跳过</span>
                 </div>
               </div>
               <div class="mock-course">
                 <div>
-                  <div class="mock-course-title">数据结构与算法 · 3180782</div>
-                  <div class="mock-course-meta" data-i18n="mock_c3">未央计划原课名还原 · 15 讲 PDF + 15 段回放</div>
+                  <div class="mock-course-title" data-i18n="mock_t3">数据结构 · 30240184</div>
+                  <div class="mock-course-meta" data-i18n="mock_c3">18 份课件 · 15 讲 PDF · 15 段回放</div>
                 </div>
                 <div class="tag-row">
-                  <span class="tag ykt">自动识别学期</span>
-                  <span class="tag ok">已校验</span>
+                  <span class="tag ykt" data-i18n="tag_sem">自动识别学期</span>
+                  <span class="tag ok" data-i18n="tag_ok">已校验</span>
                 </div>
               </div>
             </div>
@@ -1026,7 +1029,7 @@
 
         <div class="arch-shell reveal">
           <div class="arch-top">
-            <div class="arch-path" id="archPath">lessons/量子力学（1）_20430154/</div>
+            <div class="arch-path" id="archPath">lessons/线性代数_10421324/</div>
             <div class="seg-control" role="tablist" aria-label="Architecture language">
               <button class="seg-btn active" type="button" data-arch-lang="zh">中文目录</button>
               <button class="seg-btn" type="button" data-arch-lang="en">English Layout</button>
@@ -1122,9 +1125,13 @@
         cta_start: "立即开始", cta_github: "在 GitHub 查看源码 ›",
         mock_connected: "双平台已连接", mock_platforms: "数据源", mock_learn: "网络学堂", mock_ykt: "荷塘雨课堂",
         mock_semesters: "学期归档",
-        mock_c1: "78 份课件 · 14 次作业 · 32 节雨课堂与 27 段回放",
-        mock_c2: "16 份课件 · 8 次作业 · 20 份无损合成 PDF",
-        mock_c3: "未央计划原课名还原 · 15 讲 PDF + 15 段回放",
+        mock_t1: "线性代数 · 10421324",
+        mock_t2: "微积分 A(1) · 10421055",
+        mock_t3: "数据结构 · 30240184",
+        mock_c1: "24 份课件 · 12 次作业 · 20 份无损 PDF",
+        mock_c2: "32 份课件 · 16 次作业 · 28 段课堂回放",
+        mock_c3: "18 份课件 · 15 讲 PDF · 15 段回放",
+        tag_ykt: "雨课堂已关联", tag_ok: "已校验", tag_skip: "增量跳过", tag_sem: "自动识别学期",
         mock_stream: "并发流同步完成", mock_verify: "515 份 PDF · 130 段音视频 · 0 损坏",
         feat_eyebrow: "设计哲学", feat_title: "轻盈如标准库，稳健如归档引擎。",
         feat_sub: "每一项特性都来自真实全学年上百 GB 课程归档的打磨，拒绝臃肿依赖与脆弱脚本。",
@@ -1154,9 +1161,13 @@
         cta_start: "Get Started", cta_github: "View on GitHub ›",
         mock_connected: "Both Platforms Live", mock_platforms: "Sources", mock_learn: "Web Learning", mock_ykt: "Rain Classroom",
         mock_semesters: "Semesters",
-        mock_c1: "78 files · 14 assignments · 32 lectures & 27 replays",
-        mock_c2: "16 files · 8 assignments · 20 lossless compiled PDFs",
-        mock_c3: "Clean course title · 15 slide PDFs + 15 replays",
+        mock_t1: "Linear Algebra · 10421324",
+        mock_t2: "Calculus A(1) · 10421055",
+        mock_t3: "Data Structures · 30240184",
+        mock_c1: "24 files · 12 assignments · 20 lossless PDFs",
+        mock_c2: "32 files · 16 assignments · 28 lecture replays",
+        mock_c3: "18 files · 15 slide PDFs · 15 replays",
+        tag_ykt: "Rain Classroom", tag_ok: "Verified", tag_skip: "Incremental", tag_sem: "Auto Semester",
         mock_stream: "Parallel Sync Complete", mock_verify: "515 PDFs · 130 Media · 0 Corrupt",
         feat_eyebrow: "Philosophy", feat_title: "Light as stdlib. Solid as an archival engine.",
         feat_sub: "Battle-tested across 100+ GB of real Tsinghua coursework, designed with restraint and zero external dependencies.",
@@ -1182,7 +1193,7 @@
 
     const ARCH_DATA = {
       zh: {
-        path: "lessons/量子力学（1）_20430154/",
+        path: "lessons/线性代数_10421324/",
         items: [
           {
             key: "00_课程信息",
@@ -1229,7 +1240,7 @@
         ]
       },
       en: {
-        path: "lessons/A General Introduction to Economics_10510273/",
+        path: "lessons/Linear Algebra_10421324/",
         items: [
           {
             key: "00_Course_Info",
@@ -1370,7 +1381,7 @@
         });
         const parts = ["thu-learn ykt sync"];
         if (cliFlags.multiSem) parts.push("-s 2025-2026-1");
-        parts.push("--exclude 深度学习", "-o ~/Downloads/lessons");
+        parts.push("-c 线性代数", "-o ~/Downloads/lessons");
         if (cliFlags.flat) parts.push("--flat");
         if (cliFlags.videos) parts.push("--videos");
         if (cliFlags.workers8) parts.push("--video-workers 8");
