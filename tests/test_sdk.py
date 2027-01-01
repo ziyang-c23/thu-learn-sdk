@@ -660,16 +660,27 @@ class TestVerifyAndCli(unittest.TestCase):
         raw_pixels = b"\x00" + b"\xff\x00\x00\x00\xff\x00" + b"\x00" + b"\x00\x00\xff\xff\xff\x00"
         png = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw_pixels)) + _chunk(b"IEND", b"")
 
+        # 1b. Adam7 interlaced 2x2 RGB PNG (passes: (0,0)=1x1, (1,0)=1x1, (0,1)=2x1)
+        ihdr_a7 = struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 1)
+        a7_raw = (
+            b"\x00\xff\x00\x00"  # pass 1: (0,0)
+            + b"\x00\x00\xff\x00"  # pass 6: (1,0)
+            + b"\x00\x00\x00\xff\xff\xff\x00"  # pass 7: (0,1),(1,1)
+        )
+        png_a7 = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr_a7) + _chunk(b"IDAT", zlib.compress(a7_raw)) + _chunk(b"IEND", b"")
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             p_png = root / "slide.png"
             p_png.write_bytes(png)
+            p_a7 = root / "slide_a7.png"
+            p_a7.write_bytes(png_a7)
             out_pdf = root / "out.pdf"
-            compiled = images_to_pdf([p_png], out_pdf)
+            compiled = images_to_pdf([p_png, p_a7], out_pdf)
             self.assertIsNotNone(compiled)
             pdf_bytes = out_pdf.read_bytes()
             self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4"))
-            self.assertIn(b"/FlateDecode", pdf_bytes)
+            self.assertEqual(pdf_bytes.count(b"/FlateDecode"), 2)
             self.assertIn(b"%%EOF", pdf_bytes)
 
             # 2. Inline subtitle VTT -> Markdown transcript
