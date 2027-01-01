@@ -136,14 +136,19 @@ print(summary.to_dict())
 | 分类 | 资料库 | 说明 |
 |---|---|---|
 | 课程信息汇总 | [courseX — 课程信息共享计划](https://tsinghua.app/courses) | 跨学期清华官方课号、英文课名与排课信息查询 |
-| 书院与院系课程汇总 | [未央学习（未央书院）](https://weiyangxuexi.github.io) | 未央书院数理基础课与衔接工科专业课程资料汇总 |
+| 公共基础与往年题 | [华清大学课程攻略共享计划（往年题库）](https://in.closed.social:9443/pastExam/) | 全校公共课与各院系专业课往年试卷与复习题库汇总 |
+| 公共基础与往年题 | [THU-math-source（基础数学资料库）](https://github.com/mathsdream/THU-math-source) | 清华公共基础数学课程（微积分、线性代数等）学习资料、讲义与习题汇总 |
+| 书院与院系课程汇总 | [THU-Mathematics-Books（数学系资料）](https://github.com/Sparky-Xia/THU-Mathematics-Books) | 清华大学数学系多门专业课程教材、参考书目与课程资料汇总 |
+| 书院与院系课程汇总 | [未央学习（未央书院文档）](https://weiyangxuexi.github.io) | 未央书院数理基础课与衔接工科专业课程攻略文档汇总 |
 | 书院与院系课程汇总 | [THU-CST-Cracker（计算机系文档）](https://rekcarc-tsc-uht.readthedocs.io/en/latest/) | 清华计算机系课程攻略、实验经验与复习路线 |
 | 书院与院系课程汇总 | [PKUanonym/REKCARC-TSC-UHT（计算机系总库）](https://github.com/PKUanonym/REKCARC-TSC-UHT) | 清华计算机系全套课程攻略、往年试卷与 A4 复习纸总库 |
 | 书院与院系课程汇总 | [THSS-CRACKER（软件学院）](https://github.com/Starrah/THSS-CRACKER) | 清华软件学院课程评测、作业与大作业经验汇总 |
 | 书院与院系课程汇总 | [HelinXu/THUDA-9（自动化系笔记）](https://github.com/HelinXu/THUDA-9) | 清华自动化系课程笔记汇总（控制/信号/电路方向） |
 | 书院与院系课程汇总 | [Tsinghua-EE-Undergraduate-Notes（电子系笔记）](https://github.com/wln20/Tsinghua-EE-Undergraduate-Notes) | 清华电子系本科专业课日常笔记与 CheatSheet 汇总 |
 | 书院与院系课程汇总 | [车辆学院学习资料库（SVM）](https://gitlab.com/svm.shengxue/learningmaterials/) | 清华大学车辆与运载学院托管在 GitLab 的专业课课件与复习资料汇总 |
-| 往年题与综合课程库 | [华清大学课程攻略共享计划（往年题库）](https://in.closed.social:9443/pastExam/) | 全校公共课与各院系专业课往年试卷与复习题库汇总 |
-| 清华云盘院系学习库 | [医 / 药 / 生医工学习资料网盘](https://cloud.tsinghua.edu.cn/d/0e830015c1b0494ababd/?p=%2F&mode=list) | 医学实验班、生物医学工程与药学院课程资料、电子书及推研手册，并附带 14 个其他院系课程目录 |
+| 清华云盘院系学习库 | [未央学习资料共享网盘](https://cloud.tsinghua.edu.cn/d/cc494ee97f884a3b9ffb) | 124 个课程目录，涵盖数学、物理、力学、机械、土木、工物、电类、材料与能源动力等 15 大基础与工科门类 |
 | 清华云盘院系学习库 | [行健书院学习网盘](https://cloud.tsinghua.edu.cn/d/f60f12191bb1462fac36/?p=%2F&mode=list) | 行健书院大一至大四课程资料、课组选修、各级培养方案、学习手册与网盘导图 |
+| 清华云盘院系学习库 | [医 / 药 / 生医工学习资料网盘](https://cloud.tsinghua.edu.cn/d/0e830015c1b0494ababd/?p=%2F&mode=list) | 医学实验班、生物医学工程与药学院课程资料、电子书及推研手册，并附带 14 个其他院系课程目录 |
 | 清华云盘院系学习库 | [机械系学习资料网盘](https://cloud.tsinghua.edu.cn/d/f60074ea86454216bf21/) | 清华大学机械工程系大一至大四必限/任选课程、教材专区、学习笔记、辅修与推研资料 |
+
+> **免责声明**：以上导航仅收录公开可访问的课程资料库链接，本项目不抓取、不托管亦不转存任何第三方网盘或仓库内容。若有侵权、内部使用范围限制或其他顾虑，请上述资源的作者或维护者通过 [GitHub Issues（@ziyang-c23）](https://github.com/ziyang-c23/thu-learn-sdk/issues) 联系我们，我们将在核实后尽快删除；也欢迎通过 Issue 补充更多公开课程资料库。
