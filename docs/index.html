@@ -777,6 +777,54 @@
       overflow-x: auto;
     }
 
+    /* Community Resource Hub */
+    .res-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .res-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.25s var(--ease), border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .res-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(0, 113, 227, 0.35);
+      box-shadow: 0 14px 30px -20px rgba(0, 113, 227, 0.25);
+    }
+    .res-cat {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--purple);
+      letter-spacing: 0.02em;
+    }
+    .res-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+    }
+    .res-desc {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+      margin: 0;
+    }
+    .res-url {
+      margin-top: auto;
+      padding-top: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--blue);
+      font-family: var(--font-mono);
+    }
+
     /* Footer */
     footer {
       border-top: 1px solid var(--line);
@@ -815,7 +863,7 @@
       .span-7, .span-5, .span-6, .span-4, .span-8 { grid-column: span 12; }
       .arch-grid { grid-template-columns: 1fr; }
       .arch-list { border-right: none; border-bottom: 1px solid var(--line-dark); }
-      .steps { grid-template-columns: 1fr; }
+      .steps, .res-grid { grid-template-columns: 1fr; }
       .section { padding: 76px 0; }
     }
   </style>
@@ -831,6 +879,7 @@
         <a href="#features" data-i18n="nav_features">核心能力</a>
         <a href="#architecture" data-i18n="nav_arch">统一架构</a>
         <a href="#playground" data-i18n="nav_cli">命令行</a>
+        <a href="#resources" data-i18n="nav_res">参考资料</a>
         <a href="#quickstart" data-i18n="nav_start">快速开始</a>
       </nav>
       <div class="nav-actions">
@@ -1080,6 +1129,74 @@
       </div>
     </section>
 
+    <!-- Curated Tsinghua Community Resources -->
+    <section id="resources" class="section" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow" data-i18n="res_eyebrow">公共资料导航</div>
+          <h2 data-i18n="res_title">不盲目搬运，但绝不错过优质参考。</h2>
+          <p data-i18n="res_sub">外部社区攻略与共享网盘目录各异，SDK 在每次生成总索引时都会自动附带以下清华公共资料提醒，并支持 thu-learn resources --search 按课名直搜共享云盘。</p>
+        </div>
+
+        <div class="res-grid reveal">
+          <a class="res-card" href="https://tsinghua.app/courses" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_1">课程档案</span>
+            <div class="res-title">courseX 课程信息共享计划</div>
+            <p class="res-desc" data-i18n="rd_1">跨学期官方课号、英文课名与排课查询，SDK 原生集成 thu-learn coursex 自动补全。</p>
+            <div class="res-url">tsinghua.app/courses ›</div>
+          </a>
+          <a class="res-card" href="https://weiyangxuexi.github.io" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_2">书院与院系攻略</span>
+            <div class="res-title">未央学习（未央书院）</div>
+            <p class="res-desc" data-i18n="rd_2">未央书院数理基础课与衔接工科专业学习指南、课程经验与参考资料站。</p>
+            <div class="res-url">weiyangxuexi.github.io ›</div>
+          </a>
+          <a class="res-card" href="https://rekcarc-tsc-uht.readthedocs.io/en/latest/" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_2">书院与院系攻略</span>
+            <div class="res-title">THU-CST-Cracker（计算机系）</div>
+            <p class="res-desc" data-i18n="rd_3">清华计算机系经典课程攻略、实验经验与期末复习路线。</p>
+            <div class="res-url">rekcarc-tsc-uht.readthedocs.io ›</div>
+          </a>
+          <a class="res-card" href="https://github.com/Starrah/THSS-CRACKER" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_2">书院与院系攻略</span>
+            <div class="res-title">THSS-CRACKER（软件学院）</div>
+            <p class="res-desc" data-i18n="rd_4">清华软件学院课程评测、大作业经验与复习参考仓库。</p>
+            <div class="res-url">github.com/Starrah/THSS-CRACKER ›</div>
+          </a>
+          <a class="res-card" href="https://in.closed.social:9443/pastExam/" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_3">往年题库与资料库</span>
+            <div class="res-title">华清大学课程攻略共享计划</div>
+            <p class="res-desc" data-i18n="rd_5">全校公共基础课与各院系专业课往年试卷与复习题库在线索引。</p>
+            <div class="res-url">in.closed.social:9443/pastExam ›</div>
+          </a>
+          <a class="res-card" href="https://gitlab.com/svm.shengxue/learningmaterials/" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_3">往年题库与资料库</span>
+            <div class="res-title">SVM.shengxue LearningMaterials</div>
+            <p class="res-desc" data-i18n="rd_6">GitLab 托管的工科/车辆方向课程课件、实验参考与复习资料仓库。</p>
+            <div class="res-url">gitlab.com/svm.shengxue ›</div>
+          </a>
+          <a class="res-card" href="https://cloud.tsinghua.edu.cn/d/0e830015c1b0494ababd/?p=%2F&mode=list" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_4">清华云盘共享库</span>
+            <div class="res-title" data-i18n="rt_7">学习资料与软件资源共享库</div>
+            <p class="res-desc" data-i18n="rd_7">涵盖学习资料与常用工程软件资源，可用 thu-learn cloud 按需局部拉取。</p>
+            <div class="res-url">cloud.tsinghua.edu.cn/d/0e83… ›</div>
+          </a>
+          <a class="res-card" href="https://cloud.tsinghua.edu.cn/d/f60f12191bb1462fac36/?p=%2F&mode=list" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_4">清华云盘共享库</span>
+            <div class="res-title" data-i18n="rt_8">行健书院学习网盘</div>
+            <p class="res-desc" data-i18n="rd_8">含课程资料、培养方案、PPT 模板、常用软件与网盘导图。</p>
+            <div class="res-url">cloud.tsinghua.edu.cn/d/f60f… ›</div>
+          </a>
+          <a class="res-card" href="https://cloud.tsinghua.edu.cn/d/f60074ea86454216bf21/" target="_blank" rel="noopener">
+            <span class="res-cat" data-i18n="rcat_4">清华云盘共享库</span>
+            <div class="res-title" data-i18n="rt_9">清华综合共享学习网盘</div>
+            <p class="res-desc" data-i18n="rd_9">含课程相关、学习笔记、推研、四六级、校级计划与辅修相关资料。</p>
+            <div class="res-url">cloud.tsinghua.edu.cn/d/f600… ›</div>
+          </a>
+        </div>
+      </div>
+    </section>
+
     <!-- Quick Start -->
     <section id="quickstart" class="section" style="padding-top: 24px;">
       <div class="container">
@@ -1126,7 +1243,7 @@
   <script>
     const I18N = {
       zh: {
-        nav_features: "核心能力", nav_arch: "统一架构", nav_cli: "命令行", nav_start: "快速开始",
+        nav_features: "核心能力", nav_arch: "统一架构", nav_cli: "命令行", nav_res: "参考资料", nav_start: "快速开始",
         hero_badge: "Python 3.11+ 零外部依赖",
         hero_title: "清华课程资料，<br />收集、整理、沉淀于一体。",
         hero_sub: "专为清华大学打造的零依赖 Python SDK、CLI 与本地 Studio Web UI。打通网络学堂、荷塘雨课堂、courseX 与清华云盘，以统一 00–05 架构实现无损 JPEG/PNG 合成 PDF、多流断点续传、字幕转讲稿、SHA-256 去重导入与一键 Git 仓库就绪。",
@@ -1158,12 +1275,25 @@
         tab_sync: "多源联合同步", tab_ykt: "荷塘雨课堂", tab_archive: "整理与沉淀", tab_verify: "全库体检",
         btn_copy: "复制", btn_copied: "已复制",
         qs_eyebrow: "三步上手", qs_title: "一分钟开始归档。",
+        res_eyebrow: "公共资料导航", res_title: "不盲目搬运，但绝不错过优质参考。",
+        res_sub: "外部社区攻略与共享网盘目录各异，SDK 在每次生成总索引时都会自动附带以下清华公共资料提醒，并支持 thu-learn resources --search 按课名直搜共享云盘。",
+        rcat_1: "课程档案", rcat_2: "书院与院系攻略", rcat_3: "往年题库与资料库", rcat_4: "清华云盘共享库",
+        rt_7: "学习资料与软件资源共享库", rt_8: "行健书院学习网盘", rt_9: "清华综合共享学习网盘",
+        rd_1: "跨学期官方课号、英文课名与排课查询，SDK 原生集成 thu-learn coursex 自动补全。",
+        rd_2: "未央书院数理基础课与衔接工科专业学习指南、课程经验与参考资料站。",
+        rd_3: "清华计算机系经典课程攻略、实验经验与期末复习路线。",
+        rd_4: "清华软件学院课程评测、大作业经验与复习参考仓库。",
+        rd_5: "全校公共基础课与各院系专业课往年试卷与复习题库在线索引。",
+        rd_6: "GitLab 托管的工科/车辆方向课程课件、实验参考与复习资料仓库。",
+        rd_7: "涵盖学习资料与常用工程软件资源，可用 thu-learn cloud 按需局部拉取。",
+        rd_8: "含课程资料、培养方案、PPT 模板、常用软件与网盘导图。",
+        rd_9: "含课程相关、学习笔记、推研、四六级、校级计划与辅修相关资料。",
         qs_1_t: "克隆即用", qs_1_d: "仅需 Python 3.11+，无任何第三方包安装等待。",
         qs_2_t: "安全导入会话", qs_2_d: "从浏览器一键导入网络学堂与荷塘雨课堂会话，本地 0600 持久化。",
         qs_3_t: "启动 Studio UI 或 CLI", qs_3_d: "打开本地可视化界面挑选课程，或直接命令行批量同步并体检。"
       },
       en: {
-        nav_features: "Features", nav_arch: "Architecture", nav_cli: "CLI Builder", nav_start: "Quick Start",
+        nav_features: "Features", nav_arch: "Architecture", nav_cli: "CLI Builder", nav_res: "Resources", nav_start: "Quick Start",
         hero_badge: "Python 3.11+ · Zero Dependencies",
         hero_title: "Tsinghua coursework,<br />collected, structured, distilled.",
         hero_sub: "A zero-dependency Python SDK, CLI, and local Studio Web UI for Tsinghua University. Unifies Web Learning, Rain Classroom, courseX, and Tsinghua Cloud into one 00–05 archive with lossless JPEG/PNG PDFs, resumable multi-stream videos, transcripts, SHA-256 local imports, and one-command Git readiness.",
@@ -1195,6 +1325,19 @@
         tab_sync: "Multi-Source Sync", tab_ykt: "Rain Classroom", tab_archive: "Consolidate & Git", tab_verify: "Verify Archive",
         btn_copy: "Copy", btn_copied: "Copied",
         qs_eyebrow: "Three Steps", qs_title: "Archive your semester in a minute.",
+        res_eyebrow: "Community Resources", res_title: "Curated pointers. Zero drive clutter.",
+        res_sub: "External student wikis and shared drives have heterogeneous layouts. The SDK indexes these curated Tsinghua resources automatically in every archive README and lets you live-search shared clouds via thu-learn resources --search.",
+        rcat_1: "Course Catalog", rcat_2: "College & Dept Guides", rcat_3: "Past Exams & Repos", rcat_4: "Tsinghua Cloud Shares",
+        rt_7: "Study Materials & Software Share", rt_8: "Xingjian College Study Cloud", rt_9: "Tsinghua General Study Cloud",
+        rd_1: "Cross-semester official course numbers, English titles, and schedules via thu-learn coursex.",
+        rd_2: "Weiyang College math/physics foundations and engineering track study guides.",
+        rd_3: "Dept. of Computer Science course reviews, lab tips, and exam prep guides.",
+        rd_4: "School of Software course notes, project guides, and review repository.",
+        rd_5: "Community index of past exam papers and course review materials across Tsinghua.",
+        rd_6: "GitLab repository of engineering/vehicle course slides, labs, and review notes.",
+        rd_7: "Shared drive with study packs and engineering software; pull selectively via thu-learn cloud.",
+        rd_8: "Xingjian College drive with course packs, curricula, PPT templates, and drive mindmaps.",
+        rd_9: "Comprehensive drive covering courses, notes, grad-school prep, CET, and minors.",
         qs_1_t: "Clone and run", qs_1_d: "Requires only Python 3.11+. No virtualenv or build step needed.",
         qs_2_t: "Import session safely", qs_2_d: "Import Web Learning and Rain Classroom cookies with 0600 local storage.",
         qs_3_t: "Launch Studio UI or CLI", qs_3_d: "Pick courses visually in your browser or automate full-year backups via CLI."

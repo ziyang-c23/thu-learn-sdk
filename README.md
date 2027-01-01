@@ -72,7 +72,8 @@ thu-learn coursex ~/Downloads/lessons                           # 从 tsinghua.a
 thu-learn cloud https://cloud.tsinghua.edu.cn/d/<token>/ -o dir # 递归拉取清华云盘分享目录
 thu-learn subtitles ~/Downloads/lessons                         # 雨课堂 .vtt/.srt 字幕转可读 Markdown 讲稿
 thu-learn import ~/Desktop/旧作业 --into ~/Downloads/lessons/线性代数_10421324  # SHA-256 去重导入个人资料
-thu-learn git-init ~/Downloads/lessons                          # 一键生成 >=100MB .gitignore + .gitkeep + 总 README.md
+thu-learn git-init ~/Downloads/lessons                          # 一键生成 >=100MB .gitignore + .gitkeep + 总 README.md + 公共参考资料索引
+thu-learn resources --search 量子力学                            # 按课名实时检索内置清华云盘共享库目录
 thu-learn export ~/Downloads/lessons/线性代数_10421324 ./share --anonymize      # 脱敏导出可分享资料包
 ```
 

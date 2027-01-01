@@ -45,6 +45,7 @@ from .models import (
     YuketangSyncSummary,
 )
 from .pdf_utils import images_to_pdf, jpegs_to_pdf
+from .resources import COMMUNITY_RESOURCES, CommunityResource, render_resources_markdown, search_cloud_resources, write_resources_guide
 from .subtitles import convert_all_subtitles, subtitle_to_markdown
 from .syncer import CourseSyncer
 from .verify import VerifyReport, verify_archive
@@ -52,8 +53,10 @@ from .yuketang import YuketangClient, YuketangSyncer
 
 __all__ = [
     "Attachment",
+    "COMMUNITY_RESOURCES",
     "CloudDownloadResult",
     "CloudShareLink",
+    "CommunityResource",
     "Course",
     "CourseFile",
     "CourseInfo",
@@ -100,7 +103,10 @@ __all__ = [
     "init_git_archive",
     "jpegs_to_pdf",
     "load_cookies_from_orca_browser",
+    "render_resources_markdown",
+    "search_cloud_resources",
     "subtitle_to_markdown",
     "verify_archive",
+    "write_resources_guide",
 ]
 __version__ = "0.4.0"
