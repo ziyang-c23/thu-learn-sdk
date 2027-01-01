@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Callable
 
 from .client import LearnClient
-from .cloud import TsinghuaCloudClient, extract_cloud_links, extract_git_links
 from .coursex import CourseXClient
 from .html_utils import sanitize_filename
 from .layout import ALL_SECTION_MARKERS, CourseLayout, ensure_course_skeleton, ensure_gitkeep, get_layout
@@ -413,11 +412,7 @@ class CourseSyncer:
             except Exception as exc:
                 emit(SyncEvent(kind="warn", course_id=course.id, course_name=cname, message=f"courseX skipped: {exc}"))
 
-        # 8. Optional Tsinghua Cloud & Git repo links auto-archival from notices & assignments
-        if options.include_cloud_links:
-            self._archive_external_links(course_dir, notices, hw_details, options, layout, summary, emit)
-
-        # 9. Unified course README & portable manifest (preserve existing README on cross-semester flat merge)
+        # 8. Unified course README & portable manifest (preserve existing README on cross-semester flat merge)
         if not (is_cross_semester_merge and (course_dir / "README.md").exists()):
             self._write_course_readme(
                 course,
@@ -446,58 +441,6 @@ class CourseSyncer:
         ensure_gitkeep(course_dir)
 
         return course_dir
-
-    def _archive_external_links(
-        self,
-        course_dir: Path,
-        notices: list[Notice],
-        hw_details: list[HomeworkDetail],
-        options: SyncOptions,
-        layout: CourseLayout,
-        summary: SyncSummary,
-        emit: EventCallback,
-    ) -> None:
-        is_en = layout.lang == "en"
-        corpus_parts: list[str] = []
-        for n in notices:
-            corpus_parts.append(n.content_markdown or "")
-        for hd in hw_details:
-            corpus_parts.append(hd.description_markdown or "")
-        corpus = "\n".join(corpus_parts)
-
-        cloud_links = extract_cloud_links(corpus)
-        git_links = extract_git_links(corpus)
-        if cloud_links:
-            cloud_client = TsinghuaCloudClient()
-            cloud_root = course_dir / layout.dir_courseware / ("tsinghua_cloud" if is_en else "清华云盘")
-            for cl in cloud_links:
-                res = cloud_client.download_share(
-                    cl,
-                    dest_dir=cloud_root / sanitize_filename(cl.token),
-                    skip_existing=options.skip_existing,
-                    max_file_size_mb=options.max_file_size_mb,
-                )
-                summary.files_downloaded += res.files_downloaded
-                summary.files_skipped += res.files_skipped
-                summary.bytes_downloaded += res.bytes_downloaded
-                summary.errors.extend(res.errors)
-        if cloud_links or git_links:
-            ext_path = course_dir / layout.dir_courseware / ("external_links.md" if is_en else "课程外链与仓库.md")
-            lines = ["# External Links & Repositories" if is_en else "# 课程外链与代码仓库", ""]
-            if cloud_links:
-                lines.append("## Tsinghua Cloud" if is_en else "## 清华云盘分享")
-                lines.append("")
-                for cl in cloud_links:
-                    pwd_note = f" (password: `{cl.password}`)" if cl.password else ""
-                    lines.append(f"- [{cl.url}]({cl.url}){pwd_note}")
-                lines.append("")
-            if git_links:
-                lines.append("## Git Repositories" if is_en else "## 代码仓库")
-                lines.append("")
-                for gl in git_links:
-                    lines.append(f"- [{gl}]({gl})")
-                lines.append("")
-            ext_path.write_text("\n".join(lines), encoding="utf-8")
 
     # ------------------------------------------------------------------
     # Section writers

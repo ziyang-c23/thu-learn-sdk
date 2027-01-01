@@ -2,7 +2,7 @@
 
 > **项目官网（GitHub Pages）**：[https://ziyang-c23.github.io/thu-learn-sdk/](https://ziyang-c23.github.io/thu-learn-sdk/)
 
-清华大学课程资料**收集、整理、去重与长期沉淀**工具套件（**零第三方依赖** Python SDK、CLI 与本地 Studio Web UI）。统一打通**网络学堂（`learn.tsinghua.edu.cn`）**、**荷塘雨课堂（`pro.yuketang.cn`）**、**courseX 课程档案（`tsinghua.app/courses`）**与**清华云盘（`cloud.tsinghua.edu.cn`）**，支持纯标准库 JPEG/PNG 无损合成 PDF、多流并发断点续传回放视频、字幕转讲稿、本地个人资料 SHA-256 去重导入、`.gitkeep` 与 `>=100 MB` `.gitignore` 一键仓库沉淀以及脱敏分享导出。
+清华大学课程资料**收集、整理与长期沉淀**工具套件（**零第三方依赖** Python SDK、CLI 与本地 Studio Web UI）。统一打通**网络学堂（`learn.tsinghua.edu.cn`）**、**荷塘雨课堂（`pro.yuketang.cn`）**与 **`courseX` 课程档案（`tsinghua.app/courses`）**，在一套克制统一的 `00`～`05` 目录架构下，自动完成纯标准库 JPEG/PNG 无损合成 PDF、多流并发 HTTP `Range` 断点续传回放视频、字幕自动转讲稿、跨学期防覆盖合流、`.gitkeep` 骨架保护与一键 `thu-learn verify` 全库体检。
 
 ---
 
@@ -52,28 +52,20 @@ thu-learn semesters --lang en
 thu-learn courses --lang en
 
 # 3. 增量同步指定课程、多学期或全部历史学期
-#    --flat 不套学期层；--lang en 英文模式；--yuketang 同时同步关联荷塘雨课堂
+#    --flat 不套学期层；--lang en 英文模式；--yuketang 联动荷塘雨课堂；--coursex 补全 courseX 档案
 #    --video-workers N 多流并发加速视频下载；--exclude 按关键词排除指定课程
 thu-learn sync -c 经济学通论 -o ~/Downloads --flat
-thu-learn sync -s 2025-2026-1 -s 2025-2026-2 -o ~/Downloads/lessons --flat --yuketang --ykt-videos --video-workers 8
+thu-learn sync -s 2025-2026-1 -s 2025-2026-2 -o ~/Downloads/lessons --flat --yuketang --coursex --ykt-videos --video-workers 8
 thu-learn sync --all-semesters --exclude 体育 -o ~/Downloads/lessons --yuketang
 
 # 4. 荷塘雨课堂独立命令（支持按学期筛选、未央计划原课名还原与排除过滤）
 thu-learn ykt login --from-orca
 thu-learn ykt courses -s 2025-2026-1
-thu-learn ykt sync -s 2025-2026-1 --exclude 深度学习 -o ~/Downloads/lessons --flat --videos --video-workers 8
+thu-learn ykt sync -s 2025-2026-1 -c 机器学习 -o ~/Downloads/lessons --flat --videos --video-workers 8
 
 # 5. 一键全库完整性体检（校验 PDF / ZIP / Office / MP4 / MP3、.part 残留与 00-05 结构）
 thu-learn verify ~/Downloads/lessons
 thu-learn verify ~/Downloads/lessons --json
-
-# 6. 多源补全与长期沉淀工具链（v0.4.0）
-thu-learn coursex ~/Downloads/lessons                           # 从 tsinghua.app/courses 批量补全课程档案
-thu-learn cloud https://cloud.tsinghua.edu.cn/d/<token>/ -o dir # 递归拉取清华云盘分享目录
-thu-learn subtitles ~/Downloads/lessons                         # 雨课堂 .vtt/.srt 字幕转可读 Markdown 讲稿
-thu-learn import ~/Desktop/旧作业 --into ~/Downloads/lessons/线性代数_10421324  # SHA-256 去重导入个人资料
-thu-learn git-init ~/Downloads/lessons                          # 一键生成 >=100MB .gitignore + .gitkeep + 总 README.md
-thu-learn export ~/Downloads/lessons/线性代数_10421324 ./share --anonymize      # 脱敏导出可分享资料包
 ```
 
 ### 3. 作为 Python SDK 调用

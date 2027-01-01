@@ -9,13 +9,8 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from .archive import build_archive_index, export_clean_archive, import_local_materials, init_git_archive
 from .client import LearnAuthError, LearnClient, LearnError
-from .cloud import TsinghuaCloudClient
-from .coursex import CourseXClient
 from .models import SyncEvent, SyncOptions, YuketangSyncOptions
-from .resources import COMMUNITY_RESOURCES
-from .subtitles import convert_all_subtitles
 from .syncer import CourseSyncer
 from .verify import verify_archive
 from .web.server import create_server
@@ -144,7 +139,6 @@ def _cmd_sync(args: argparse.Namespace, client: LearnClient) -> int:
         yuketang_keep_slide_images=args.ykt_keep_images,
         yuketang_video_workers=args.video_workers,
         include_coursex=args.coursex,
-        include_cloud_links=args.cloud,
     )
     syncer = CourseSyncer(client)
     summary = syncer.sync_courses(courses, opts, on_event=_print_event)
@@ -274,108 +268,6 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
-def _cmd_coursex(args: argparse.Namespace) -> int:
-    cx = CourseXClient()
-    target = Path(args.target).expanduser()
-    if target.exists() and target.is_dir():
-        # Enrich a single course dir or all course dirs under an archive root
-        if (target / ".thu_learn_manifest.json").exists() or (target / ".yuketang_manifest.json").exists():
-            dirs = [target]
-        else:
-            dirs = [
-                d
-                for d in sorted(target.iterdir())
-                if d.is_dir() and ((d / ".thu_learn_manifest.json").exists() or (d / ".yuketang_manifest.json").exists())
-            ]
-        enriched = []
-        for d in dirs:
-            entry = cx.enrich_course_dir(d, language=args.lang, rename_to_course_number=args.rename)
-            if entry:
-                enriched.append({"dir": d.name, "course": entry.to_dict()})
-                if not args.json:
-                    print(f"[OK] {d.name} -> {entry.name_zh} ({entry.course_number}-{entry.course_index}, {entry.teacher})")
-            elif not args.json:
-                print(f"[SKIP] {d.name} (未在 courseX 匹配到记录)")
-        if args.json:
-            print(json.dumps(enriched, ensure_ascii=False, indent=2))
-        return 0
-
-    results = cx.search_courses(args.target, semester=args.semester or "", limit=args.limit)
-    if args.json:
-        print(json.dumps([r.to_dict() for r in results], ensure_ascii=False, indent=2))
-    else:
-        for r in results:
-            sched = "；".join(r.schedules) if r.schedules else "—"
-            print(f"{r.course_id}  [{r.semester_name}]  {r.course_number}-{r.course_index} {r.name_zh} ({r.teacher})  {sched}")
-    return 0 if results else 1
-
-
-def _cmd_cloud(args: argparse.Namespace) -> int:
-    res = TsinghuaCloudClient().download_share(
-        args.url,
-        dest_dir=args.output_dir,
-        password=args.password or "",
-        skip_existing=not args.force,
-        max_file_size_mb=args.max_size_mb,
-    )
-    print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
-    return 0 if not res.errors else 1
-
-
-def _cmd_import(args: argparse.Namespace) -> int:
-    summary = import_local_materials(
-        source_dir=args.source,
-        course_dir=args.into,
-        language=args.lang,
-        subfolder=args.subfolder or "",
-    )
-    print(json.dumps(summary.to_dict(), ensure_ascii=False, indent=2))
-    return 0
-
-
-def _cmd_index(args: argparse.Namespace) -> int:
-    out = build_archive_index(args.path, language=args.lang)
-    print(f"Updated archive index: {out}")
-    return 0
-
-
-def _cmd_git_init(args: argparse.Namespace) -> int:
-    summary = init_git_archive(args.path, max_file_mb=args.max_mb, language=args.lang)
-    print(json.dumps(summary.to_dict(), ensure_ascii=False, indent=2))
-    return 0
-
-
-def _cmd_export(args: argparse.Namespace) -> int:
-    summary = export_clean_archive(
-        source_dir=args.source,
-        output_dir=args.output,
-        anonymize=args.anonymize,
-        include_videos=args.include_videos,
-    )
-    print(json.dumps(summary.to_dict(), ensure_ascii=False, indent=2))
-    return 0
-
-
-def _cmd_subtitles(args: argparse.Namespace) -> int:
-    created = convert_all_subtitles(args.path)
-    if args.json:
-        print(json.dumps([str(p) for p in created], ensure_ascii=False, indent=2))
-    else:
-        print(f"Converted {len(created)} subtitle file(s) to Markdown transcripts.")
-        for p in created:
-            print(f"  - {p}")
-    return 0
-
-
-def _cmd_resources(args: argparse.Namespace) -> int:
-    if args.json:
-        print(json.dumps([r.to_dict() for r in COMMUNITY_RESOURCES], ensure_ascii=False, indent=2))
-    else:
-        for r in COMMUNITY_RESOURCES:
-            print(f"[{r.category_zh}] {r.name_zh}\n  {r.url}\n  {r.desc_zh}")
-    return 0
-
-
 def _cmd_ui(args: argparse.Namespace, client: LearnClient) -> int:
     server = create_server(host=args.host, port=args.port, default_output_dir=args.output_dir)
     host, port = server.server_address
@@ -395,7 +287,7 @@ def _cmd_ui(args: argparse.Namespace, client: LearnClient) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="thu-learn",
-        description="清华大学网络学堂 (learn.tsinghua.edu.cn) 全量归档 SDK、CLI 与本地 Web UI",
+        description="清华大学网络学堂与荷塘雨课堂课程资料归档 SDK、CLI 与本地 Studio Web UI",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -414,7 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_courses.add_argument("--lang", choices=("zh", "en"), default="zh", help="语言模式：zh（中文，默认）或 en（英文）")
     p_courses.add_argument("--json", action="store_true")
 
-    p_sync = sub.add_parser("sync", help="增量下载同步课程全部内容（信息/公告/课件/作业/讨论）")
+    p_sync = sub.add_parser("sync", help="增量归档网络学堂课程（可选联动荷塘雨课堂与 courseX 课程档案）")
     p_sync.add_argument("-s", "--semester", action="append", help="学期 ID（可重复，如 -s 2025-2026-1 -s 2025-2026-2；默认当前学期）")
     p_sync.add_argument("--all-semesters", action="store_true", help="同步账号下全部历史学期的课程")
     p_sync.add_argument("-c", "--course", action="append", help="按课程名（中/英文）、课号或 wlkcid 过滤（可重复）")
@@ -434,7 +326,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--ykt-keep-images", action="store_true", help="保留雨课堂逐页课件原图（默认已合成 PDF）")
     p_sync.add_argument("--video-workers", type=int, default=4, help="雨课堂回放视频并发下载线程数（默认 4）")
     p_sync.add_argument("--coursex", action="store_true", help="同时从 tsinghua.app/courses (courseX) 补全课程英文名、课表与档案")
-    p_sync.add_argument("--cloud", action="store_true", help="自动扫描公告与作业中的清华云盘分享链接并递归下载")
     p_sync.add_argument("--json", action="store_true")
 
     p_ykt = sub.add_parser("ykt", help="荷塘雨课堂（pro.yuketang.cn）独立登录、查课与全量归档")
@@ -458,7 +349,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ykt_sync.add_argument("--flat", action="store_true", help="直接输出到 <output_dir>/<课程名_班级ID>/，不嵌套学期子目录")
     p_ykt_sync.add_argument("--videos", action="store_true", help="下载课堂回放视频与线上慕课视频")
     p_ykt_sync.add_argument("--video-workers", type=int, default=4, help="并发视频下载线程数（默认 4，应对单流限速）")
-    p_ykt_sync.add_argument("--keep-images", action="store_true", help="保留逐页课件 JPEG 原图")
+    p_ykt_sync.add_argument("--keep-images", action="store_true", help="保留逐页课件原图")
     p_ykt_sync.add_argument("--force", action="store_true", help="忽略增量缓存，强制重新下载")
     p_ykt_sync.add_argument("--max-size-mb", type=int, default=0, help="跳过超过指定大小(MB)的单视频，0为不限")
     p_ykt_sync.add_argument("--json", action="store_true")
@@ -466,49 +357,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify = sub.add_parser("verify", help="对本地归档目录执行全量完整性体检（PDF/ZIP/Office/音视频/目录规范）")
     p_verify.add_argument("path", help="课程归档根目录或单门课程目录路径")
     p_verify.add_argument("--json", action="store_true")
-
-    p_cx = sub.add_parser("coursex", help="查询 tsinghua.app/courses (courseX) 或为本地归档目录批量补齐课程档案")
-    p_cx.add_argument("target", help="本地课程目录/归档根目录路径，或搜索关键词（课名/课号/教师）")
-    p_cx.add_argument("-s", "--semester", help="搜索时指定学期（如 2025-2026-1）")
-    p_cx.add_argument("--limit", type=int, default=10)
-    p_cx.add_argument("--lang", choices=("zh", "en"), default="zh")
-    p_cx.add_argument("--rename", action="store_true", help="将纯雨课堂目录后缀由班级 ID 自动更名为官方 8 位课号")
-    p_cx.add_argument("--json", action="store_true")
-
-    p_cloud = sub.add_parser("cloud", help="递归下载清华云盘（cloud.tsinghua.edu.cn）分享链接中的文件与目录")
-    p_cloud.add_argument("url", help="清华云盘分享链接（https://cloud.tsinghua.edu.cn/d/... 或 /f/...）")
-    p_cloud.add_argument("-o", "--output-dir", required=True, help="下载保存目录")
-    p_cloud.add_argument("-p", "--password", help="提取码/访问密码（如有）")
-    p_cloud.add_argument("--force", action="store_true")
-    p_cloud.add_argument("--max-size-mb", type=int, default=0)
-
-    p_imp = sub.add_parser("import", help="将本地个人作业/笔记/教材导入指定课程目录（自动 SHA-256 去重与 00-05 归位）")
-    p_imp.add_argument("source", help="本地待导入文件或目录路径")
-    p_imp.add_argument("--into", required=True, help="目标课程目录路径")
-    p_imp.add_argument("--subfolder", help="可选子目录名（如 项目名称）")
-    p_imp.add_argument("--lang", choices=("zh", "en"), default="zh")
-
-    p_idx = sub.add_parser("index", help="扫描归档根目录并自动刷新跨课程总索引 README.md")
-    p_idx.add_argument("path", help="课程归档根目录")
-    p_idx.add_argument("--lang", choices=("zh", "en"), default="zh")
-
-    p_git = sub.add_parser("git-init", help="一键就绪 Git 仓库（自动生成 >=100MB .gitignore、补齐 .gitkeep 并刷新 README.md）")
-    p_git.add_argument("path", help="课程归档根目录")
-    p_git.add_argument("--max-mb", type=int, default=100, help="单文件忽略阈值 MB（默认 100）")
-    p_git.add_argument("--lang", choices=("zh", "en"), default="zh")
-
-    p_exp = sub.add_parser("export", help="导出干净可分享的课程资料沉淀包（可选脱敏剔除学号与个人提交）")
-    p_exp.add_argument("source", help="源课程目录或归档根目录")
-    p_exp.add_argument("output", help="导出目标目录")
-    p_exp.add_argument("--anonymize", action="store_true", help="剥离个人提交、批改、清单并脱敏学号")
-    p_exp.add_argument("--include-videos", action="store_true", help="同时包含音视频文件（默认跳过）")
-
-    p_sub = sub.add_parser("subtitles", help="将归档目录中的雨课堂 .vtt/.srt 字幕批量转为可读 Markdown 讲稿")
-    p_sub.add_argument("path", help="课程目录或归档根目录")
-    p_sub.add_argument("--json", action="store_true")
-
-    p_res = sub.add_parser("resources", help="列出清华公开课程资料库参考链接汇总")
-    p_res.add_argument("--json", action="store_true")
 
     p_ui = sub.add_parser("ui", help="启动本地可视化 Web UI")
     p_ui.add_argument("--host", default="127.0.0.1")
@@ -536,22 +384,6 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_ykt(args)
         if args.command == "verify":
             return _cmd_verify(args)
-        if args.command == "coursex":
-            return _cmd_coursex(args)
-        if args.command == "cloud":
-            return _cmd_cloud(args)
-        if args.command == "import":
-            return _cmd_import(args)
-        if args.command == "index":
-            return _cmd_index(args)
-        if args.command == "git-init":
-            return _cmd_git_init(args)
-        if args.command == "export":
-            return _cmd_export(args)
-        if args.command == "subtitles":
-            return _cmd_subtitles(args)
-        if args.command == "resources":
-            return _cmd_resources(args)
         if args.command == "ui":
             return _cmd_ui(args, client)
         return 2

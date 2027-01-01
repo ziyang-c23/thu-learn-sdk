@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.cookiejar
 import json
+import re
 import shutil
 import ssl
 import tempfile
@@ -41,10 +42,44 @@ from .models import (
     YuketangSyncSummary,
 )
 from .pdf_utils import images_to_pdf as jpegs_to_pdf
-from .subtitles import subtitle_to_markdown
 
 YUKETANG_ORIGIN = "https://pro.yuketang.cn"
 EventCallback = Callable[[SyncEvent], None]
+
+_SUB_TIME_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)(?:[.,]\d+)?\s*-->\s*\d{1,2}:\d{2}")
+_SUB_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _write_subtitle_transcript(sub_path: Path) -> Path | None:
+    """Convert a downloaded .vtt/.srt subtitle into a clean timestamped Markdown transcript."""
+    raw = sub_path.read_text(encoding="utf-8-sig", errors="replace").replace("\r\n", "\n")
+    lines = raw.split("\n")
+    cues: list[tuple[str, str]] = []
+    i = 0
+    while i < len(lines):
+        m = _SUB_TIME_RE.match(lines[i].strip())
+        if not m:
+            i += 1
+            continue
+        ts = m.group(1)
+        i += 1
+        buf: list[str] = []
+        while i < len(lines) and lines[i].strip():
+            txt = _SUB_TAG_RE.sub("", lines[i]).strip()
+            if txt:
+                buf.append(txt)
+            i += 1
+        merged = " ".join(buf).strip()
+        if merged and (not cues or cues[-1][1] != merged):
+            cues.append((ts, merged))
+    if not cues:
+        return None
+    out = sub_path.with_name(f"{sub_path.stem}_讲稿.md")
+    md = [f"# {sub_path.stem} — 课堂文字讲稿", "", f"> 来源字幕：`{sub_path.name}` · 共 {len(cues)} 条", ""]
+    md.extend(f"- `{ts}` {txt}" for ts, txt in cues)
+    md.append("")
+    out.write_text("\n".join(md), encoding="utf-8")
+    return out
 
 
 def _fmt_ts_ms(ms: int | float | None) -> str:
@@ -1212,7 +1247,7 @@ class YuketangSyncer:
                         dl_records[sub_key] = {"path": self._to_rel_path(root_dir, sub_path), "size": sub_sz}
                         summary.bytes_downloaded += sub_sz
                         try:
-                            subtitle_to_markdown(sub_path)
+                            _write_subtitle_transcript(sub_path)
                         except Exception:
                             pass
                     except Exception:
