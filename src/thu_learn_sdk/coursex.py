@@ -139,7 +139,12 @@ class CourseXClient:
                 results.append(entry)
         return results
 
-    def enrich_course_dir(self, course_dir: str | Path, language: str = "zh") -> CourseXEntry | None:
+    def enrich_course_dir(
+        self,
+        course_dir: str | Path,
+        language: str = "zh",
+        rename_to_course_number: bool = False,
+    ) -> CourseXEntry | None:
         """Enrich an archived course folder with `00_课程信息/courseX_课程档案.md`."""
         cdir = Path(course_dir).expanduser().resolve()
         layout = get_layout(language)
@@ -233,4 +238,11 @@ class CourseXClient:
                 "",
             ]
         out_path.write_text("\n".join(lines), encoding="utf-8")
+        if rename_to_course_number and entry.course_number and not lman.exists() and yman.exists():
+            # Replace Rain Classroom numeric classroom_id suffix with official 8-digit Tsinghua course number
+            new_name = re.sub(r"_\d{6,8}$", f"_{entry.course_number}", cdir.name)
+            if new_name != cdir.name:
+                target_renamed = cdir.with_name(new_name)
+                if not target_renamed.exists():
+                    cdir.rename(target_renamed)
         return entry

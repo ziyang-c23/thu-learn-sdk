@@ -1121,7 +1121,7 @@ class YuketangSyncer:
                 classroom=classroom,
             )
             if pdf_path:
-                pdf_links.append((pdf_path.name, pdf_path.name))
+                pdf_links.append((pdf_path.name, urllib.parse.quote(pdf_path.name, safe="/")))
             for sl in pres.slides:
                 if sl.has_problem and sl.problem:
                     body = sl.problem.get("Body") or sl.problem.get("body") or ""
@@ -1147,9 +1147,10 @@ class YuketangSyncer:
                         if not (pre_downloaded_keys and rkey in pre_downloaded_keys):
                             summary.videos_skipped += 1
                         rel_vid = f"{layout.dir_lecture_replays}/{p.name}"
+                        rel_vid_href = urllib.parse.quote(rel_vid, safe="/")
                         replay_links.append(f"- {p.name} ({dur}) → `{layout.dir_videos}/{layout.src_ykt}/{rel_vid}`")
                         replay_table_rows.append(
-                            f"| {detail.title or act.title} | {'Lecture Replay' if is_en else '课堂回放'} | {dur} | [{p.name}]({rel_vid}) |"
+                            f"| {detail.title or act.title} | {'Lecture Replay' if is_en else '课堂回放'} | {dur} | [{p.name}]({rel_vid_href}) |"
                         )
                         continue
                 try:
@@ -1165,11 +1166,12 @@ class YuketangSyncer:
                         summary.videos_downloaded += 1
                         summary.bytes_downloaded += size_w
                         rel_vid = f"{layout.dir_lecture_replays}/{saved.name}"
+                        rel_vid_href = urllib.parse.quote(rel_vid, safe="/")
                         replay_links.append(
                             f"- {saved.name} ({dur}, {size_w / 1024 / 1024:.1f} MB) → `{layout.dir_videos}/{layout.src_ykt}/{rel_vid}`"
                         )
                         replay_table_rows.append(
-                            f"| {detail.title or act.title} | {'Lecture Replay' if is_en else '课堂回放'} | {dur} | [{saved.name}]({rel_vid}) |"
+                            f"| {detail.title or act.title} | {'Lecture Replay' if is_en else '课堂回放'} | {dur} | [{saved.name}]({rel_vid_href}) |"
                         )
                         emit(
                             SyncEvent(
@@ -1407,9 +1409,10 @@ class YuketangSyncer:
                                 existing["path"] = self._to_rel_path(root_dir, p)
                                 summary.videos_skipped += 1
                                 rel_v = f"{layout.dir_mooc_videos}/{p.name}"
+                                rel_v_href = urllib.parse.quote(rel_v, safe="/")
                                 status_col = f"`{layout.dir_videos}/{layout.src_ykt}/{rel_v}`"
                                 mooc_video_rows.append(
-                                    f"| {lf.name} | {'MOOC Video' if is_en else '慕课视频'} | — | [{p.name}]({rel_v}) |"
+                                    f"| {lf.name} | {'MOOC Video' if is_en else '慕课视频'} | — | [{p.name}]({rel_v_href}) |"
                                 )
                             else:
                                 existing = None
@@ -1428,9 +1431,10 @@ class YuketangSyncer:
                                     summary.videos_downloaded += 1
                                     summary.bytes_downloaded += sz
                                     rel_v = f"{layout.dir_mooc_videos}/{saved.name}"
+                                    rel_v_href = urllib.parse.quote(rel_v, safe="/")
                                     status_col = f"`{layout.dir_videos}/{layout.src_ykt}/{rel_v}`"
                                     mooc_video_rows.append(
-                                        f"| {lf.name} | {'MOOC Video' if is_en else '慕课视频'} | — | [{saved.name}]({rel_v}) |"
+                                        f"| {lf.name} | {'MOOC Video' if is_en else '慕课视频'} | — | [{saved.name}]({rel_v_href}) |"
                                     )
                                     emit(
                                         SyncEvent(

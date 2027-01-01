@@ -288,7 +288,7 @@ def _cmd_coursex(args: argparse.Namespace) -> int:
             ]
         enriched = []
         for d in dirs:
-            entry = cx.enrich_course_dir(d, language=args.lang)
+            entry = cx.enrich_course_dir(d, language=args.lang, rename_to_course_number=args.rename)
             if entry:
                 enriched.append({"dir": d.name, "course": entry.to_dict()})
                 if not args.json:
@@ -462,6 +462,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cx.add_argument("-s", "--semester", help="搜索时指定学期（如 2025-2026-1）")
     p_cx.add_argument("--limit", type=int, default=10)
     p_cx.add_argument("--lang", choices=("zh", "en"), default="zh")
+    p_cx.add_argument("--rename", action="store_true", help="将纯雨课堂目录后缀由班级 ID 自动更名为官方 8 位课号")
     p_cx.add_argument("--json", action="store_true")
 
     p_cloud = sub.add_parser("cloud", help="递归下载清华云盘（cloud.tsinghua.edu.cn）分享链接中的文件与目录")
