@@ -14,7 +14,7 @@ from .client import LearnAuthError, LearnClient, LearnError
 from .cloud import TsinghuaCloudClient
 from .coursex import CourseXClient
 from .models import SyncEvent, SyncOptions, YuketangSyncOptions
-from .resources import COMMUNITY_RESOURCES, search_cloud_resources, write_resources_guide
+from .resources import COMMUNITY_RESOURCES
 from .subtitles import convert_all_subtitles
 from .syncer import CourseSyncer
 from .verify import verify_archive
@@ -368,20 +368,6 @@ def _cmd_subtitles(args: argparse.Namespace) -> int:
 
 
 def _cmd_resources(args: argparse.Namespace) -> int:
-    if args.write:
-        out = write_resources_guide(args.write, language=args.lang)
-        print(f"Wrote community resources guide: {out}")
-        return 0
-    if args.search:
-        hits = search_cloud_resources(args.search, max_depth=args.depth)
-        if args.json:
-            print(json.dumps(hits, ensure_ascii=False, indent=2))
-        elif not hits:
-            print(f"未在共享清华云盘前 {args.depth} 层目录中匹配到：{args.search}")
-        else:
-            for h in hits:
-                print(f"[{h['type']:4s}] {h['resource']} -> {h['path']}\n       {h['url']}")
-        return 0
     if args.json:
         print(json.dumps([r.to_dict() for r in COMMUNITY_RESOURCES], ensure_ascii=False, indent=2))
     else:
@@ -521,11 +507,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sub.add_argument("path", help="课程目录或归档根目录")
     p_sub.add_argument("--json", action="store_true")
 
-    p_res = sub.add_parser("resources", help="查看/生成清华社区参考资料与往年题库索引，或检索共享清华云盘目录")
-    p_res.add_argument("--write", help="将《公共参考资料索引.md》写入指定归档目录")
-    p_res.add_argument("--search", help="按课程关键词实时检索内置清华云盘共享库目录")
-    p_res.add_argument("--depth", type=int, default=2, help="云盘检索最大目录深度（默认 2）")
-    p_res.add_argument("--lang", choices=("zh", "en"), default="zh")
+    p_res = sub.add_parser("resources", help="列出清华公开课程资料库参考链接汇总")
     p_res.add_argument("--json", action="store_true")
 
     p_ui = sub.add_parser("ui", help="启动本地可视化 Web UI")

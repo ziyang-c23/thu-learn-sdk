@@ -72,8 +72,7 @@ thu-learn coursex ~/Downloads/lessons                           # 从 tsinghua.a
 thu-learn cloud https://cloud.tsinghua.edu.cn/d/<token>/ -o dir # 递归拉取清华云盘分享目录
 thu-learn subtitles ~/Downloads/lessons                         # 雨课堂 .vtt/.srt 字幕转可读 Markdown 讲稿
 thu-learn import ~/Desktop/旧作业 --into ~/Downloads/lessons/线性代数_10421324  # SHA-256 去重导入个人资料
-thu-learn git-init ~/Downloads/lessons                          # 一键生成 >=100MB .gitignore + .gitkeep + 总 README.md + 公共参考资料索引
-thu-learn resources --search 量子力学                            # 按课名实时检索内置清华云盘共享库目录
+thu-learn git-init ~/Downloads/lessons                          # 一键生成 >=100MB .gitignore + .gitkeep + 总 README.md
 thu-learn export ~/Downloads/lessons/线性代数_10421324 ./share --anonymize      # 脱敏导出可分享资料包
 ```
 
@@ -135,3 +134,24 @@ print(summary.to_dict())
         └── 05_讨论与答疑/
             └── 讨论汇总.md
 ```
+
+---
+
+## 延伸参考：清华公开课程资料库汇总（仅保留直达链接）
+
+以下均为清华同学维护的跨课程资料与往年题汇总库。由于各站点与共享网盘目录结构各异，本工具**仅在此作为参考导航列出，不会自动写入或拉取进你的本地个人归档目录**：
+
+| 分类 | 资料库 | 说明 |
+|---|---|---|
+| 课程信息汇总 | [courseX — 课程信息共享计划](https://tsinghua.app/courses) | 跨学期清华官方课号、英文课名与排课信息查询 |
+| 书院与院系课程汇总 | [未央学习（未央书院）](https://weiyangxuexi.github.io) | 未央书院数理基础课与衔接工科专业课程资料汇总 |
+| 书院与院系课程汇总 | [THU-CST-Cracker（计算机系文档）](https://rekcarc-tsc-uht.readthedocs.io/en/latest/) | 清华计算机系课程攻略、实验经验与复习路线 |
+| 书院与院系课程汇总 | [PKUanonym/REKCARC-TSC-UHT（计算机系总库）](https://github.com/PKUanonym/REKCARC-TSC-UHT) | 清华计算机系全套课程攻略、往年试卷与 A4 复习纸总库 |
+| 书院与院系课程汇总 | [THSS-CRACKER（软件学院）](https://github.com/Starrah/THSS-CRACKER) | 清华软件学院课程评测、作业与大作业经验汇总 |
+| 书院与院系课程汇总 | [HelinXu/THUDA-9（自动化系笔记）](https://github.com/HelinXu/THUDA-9) | 清华自动化系课程笔记汇总（控制/信号/电路方向） |
+| 书院与院系课程汇总 | [Tsinghua-EE-Undergraduate-Notes（电子系笔记）](https://github.com/wln20/Tsinghua-EE-Undergraduate-Notes) | 清华电子系本科专业课日常笔记与 CheatSheet 汇总 |
+| 往年题与综合课程库 | [华清大学课程攻略共享计划（往年题库）](https://in.closed.social:9443/pastExam/) | 全校公共课与各院系专业课往年试卷与复习题库汇总 |
+| 往年题与综合课程库 | [SVM.shengxue LearningMaterials](https://gitlab.com/svm.shengxue/learningmaterials/) | GitLab 托管的工科/车辆方向课程课件与复习资料汇总 |
+| 清华云盘课程共享库 | [清华云盘共享库 · 学习资料](https://cloud.tsinghua.edu.cn/d/0e830015c1b0494ababd/?p=%2F&mode=list) | 公共基础与专业课程学习资料共享网盘链接 |
+| 清华云盘课程共享库 | [行健书院学习网盘](https://cloud.tsinghua.edu.cn/d/f60f12191bb1462fac36/?p=%2F&mode=list) | 行健书院课程资料、培养方案与学习导图共享网盘链接 |
+| 清华云盘课程共享库 | [清华综合共享学习网盘](https://cloud.tsinghua.edu.cn/d/f60074ea86454216bf21/) | 按大一至大四必限/任选分类的课程资料与笔记共享网盘链接 |

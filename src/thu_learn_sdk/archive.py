@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from .layout import ensure_course_skeleton, ensure_gitkeep, get_layout
-from .resources import COMMUNITY_RESOURCES, write_resources_guide
 
 _VIDEO_EXTS = {".mp4", ".mp3", ".mov", ".avi", ".mkv", ".wav", ".m4a"}
 _COURSEWARE_HINTS = ("课件", "讲义", "教材", "参考", "复习", "笔记", "slides", "lecture", "book", "notes", "review")
@@ -215,31 +214,6 @@ def build_archive_index(root_dir: str | Path, language: str = "zh") -> Path:
         mcol = f"{cmedia} ({_fmt_size(cmedia_b)})" if cmedia else "—"
         lines.append(f"| {sem} | [{name}]({href}) | {_fmt_size(cb)} | {cf} | {cpdf} | {mcol} | {src_lbl} |")
 
-    lines.append("")
-    # Append a concise reminder linking to curated Tsinghua community resources & past exams
-    guide_path = write_resources_guide(root, language=language)
-    if is_en:
-        lines.extend(
-            [
-                "## Community Course Resources & Past Exams",
-                "",
-                f"> Looking for past exams, study guides, or extra course packs? See the full curated index in [{guide_path.name}]({urllib.parse.quote(guide_path.name)}) (indexed on demand without cluttering local `00–05` archives):",
-                "",
-            ]
-        )
-        for r in COMMUNITY_RESOURCES:
-            lines.append(f"- [{r.name_en}]({r.url}) — {r.desc_en}")
-    else:
-        lines.extend(
-            [
-                "## 公共参考资料与往年题库提醒",
-                "",
-                f"> 需要查往年真题、课程攻略或拓展资料？外部共享库结构各异，已统一整理在 [{guide_path.name}]({urllib.parse.quote(guide_path.name)}) 中按需查阅（支持 `thu-learn resources --search <课名>` 检索云盘目录）：",
-                "",
-            ]
-        )
-        for r in COMMUNITY_RESOURCES:
-            lines.append(f"- [{r.name_zh}]({r.url}) — {r.desc_zh}")
     lines.append("")
     out = root / "README.md"
     out.write_text("\n".join(lines), encoding="utf-8")

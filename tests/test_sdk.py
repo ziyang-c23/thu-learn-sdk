@@ -718,10 +718,9 @@ class TestVerifyAndCli(unittest.TestCase):
             gsum = init_git_archive(archive_root)
             self.assertTrue(Path(gsum.gitignore_path).is_file())
             self.assertTrue(Path(gsum.readme_path).is_file())
-            self.assertTrue((archive_root / "公共参考资料索引.md").is_file())
-            readme_txt = Path(gsum.readme_path).read_text(encoding="utf-8")
-            self.assertIn("weiyangxuexi.github.io", readme_txt)
-            self.assertIn("rekcarc-tsc-uht.readthedocs.io", readme_txt)
+            self.assertFalse((archive_root / "公共参考资料索引.md").exists())
+            from thu_learn_sdk.resources import COMMUNITY_RESOURCES
+            self.assertGreaterEqual(len(COMMUNITY_RESOURCES), 10)
 
             exp_dir = root / "exported"
             esum = export_clean_archive(cdir, exp_dir, anonymize=True)
