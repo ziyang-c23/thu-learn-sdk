@@ -849,9 +849,9 @@
           <span>·</span>
           <span data-i18n="hero_badge">Python 3.11+ 零外部依赖</span>
         </div>
-        <h1 data-i18n="hero_title">网络学堂与荷塘雨课堂，<br />终于归于一体。</h1>
+        <h1 data-i18n="hero_title">清华课程资料，<br />收集、整理、沉淀于一体。</h1>
         <p class="lead" data-i18n="hero_sub">
-          专为清华大学打造的零依赖 Python SDK、CLI 与本地 Studio Web UI。一套克制统一的 00–05 职能目录，自动无损合成雨课堂课件 PDF、多线程断点续传回放视频，并支持一键全库体检。
+          专为清华大学打造的零依赖 Python SDK、CLI 与本地 Studio Web UI。打通网络学堂、荷塘雨课堂、courseX 与清华云盘，以统一 00–05 架构实现无损 JPEG/PNG 合成 PDF、多流断点续传、字幕转讲稿、SHA-256 去重导入与一键 Git 仓库就绪。
         </p>
         <div class="hero-cta">
           <a class="btn-primary" href="#quickstart" data-i18n="cta_start">立即开始</a>
@@ -867,19 +867,26 @@
           </div>
           <div class="studio-body">
             <aside class="studio-side">
-              <div class="side-label" data-i18n="mock_platforms">数据源</div>
+              <div class="side-label" data-i18n="mock_platforms">多源汇聚</div>
               <div class="side-item active">
                 <span data-i18n="mock_learn">网络学堂</span>
                 <span class="side-badge">learn2018</span>
               </div>
               <div class="side-item">
                 <span data-i18n="mock_ykt">荷塘雨课堂</span>
-                <span class="side-badge">pro.yuketang</span>
+                <span class="side-badge">yuketang</span>
               </div>
-              <div class="side-label" data-i18n="mock_semesters">学期归档</div>
-              <div class="side-item"><span>2026-2027-1</span><span class="side-badge">3</span></div>
-              <div class="side-item"><span>2025-2026-2</span><span class="side-badge">5</span></div>
-              <div class="side-item"><span>2025-2026-1</span><span class="side-badge">10</span></div>
+              <div class="side-item">
+                <span data-i18n="mock_cx">courseX 档案</span>
+                <span class="side-badge">tsinghua.app</span>
+              </div>
+              <div class="side-item">
+                <span data-i18n="mock_cloud">清华云盘</span>
+                <span class="side-badge">seafile</span>
+              </div>
+              <div class="side-label" data-i18n="mock_semesters">沉淀治理</div>
+              <div class="side-item"><span>git-init</span><span class="side-badge">.gitkeep</span></div>
+              <div class="side-item"><span>verify</span><span class="side-badge">0 err</span></div>
             </aside>
             <div class="studio-main">
               <div class="mock-course">
@@ -1058,8 +1065,9 @@
 
         <div class="cli-box reveal">
           <div class="cli-tabs" id="cliTabs">
-            <button class="cli-tab active" type="button" data-mode="sync" data-i18n="tab_sync">双平台同步</button>
+            <button class="cli-tab active" type="button" data-mode="sync" data-i18n="tab_sync">多源联合同步</button>
             <button class="cli-tab" type="button" data-mode="ykt" data-i18n="tab_ykt">荷塘雨课堂</button>
+            <button class="cli-tab" type="button" data-mode="archive" data-i18n="tab_archive">整理与沉淀</button>
             <button class="cli-tab" type="button" data-mode="verify" data-i18n="tab_verify">全库体检</button>
             <button class="cli-tab" type="button" data-mode="sdk">Python SDK</button>
           </div>
@@ -1120,11 +1128,12 @@
       zh: {
         nav_features: "核心能力", nav_arch: "统一架构", nav_cli: "命令行", nav_start: "快速开始",
         hero_badge: "Python 3.11+ 零外部依赖",
-        hero_title: "网络学堂与荷塘雨课堂，<br />终于归于一体。",
-        hero_sub: "专为清华大学打造的零依赖 Python SDK、CLI 与本地 Studio Web UI。一套克制统一的 00–05 职能目录，自动无损合成雨课堂课件 PDF、多线程断点续传回放视频，并支持一键全库体检。",
+        hero_title: "清华课程资料，<br />收集、整理、沉淀于一体。",
+        hero_sub: "专为清华大学打造的零依赖 Python SDK、CLI 与本地 Studio Web UI。打通网络学堂、荷塘雨课堂、courseX 与清华云盘，以统一 00–05 架构实现无损 JPEG/PNG 合成 PDF、多流断点续传、字幕转讲稿、SHA-256 去重导入与一键 Git 仓库就绪。",
         cta_start: "立即开始", cta_github: "在 GitHub 查看源码 ›",
-        mock_connected: "双平台已连接", mock_platforms: "数据源", mock_learn: "网络学堂", mock_ykt: "荷塘雨课堂",
-        mock_semesters: "学期归档",
+        mock_connected: "双平台已连接", mock_platforms: "多源汇聚", mock_learn: "网络学堂", mock_ykt: "荷塘雨课堂",
+        mock_cx: "courseX 档案", mock_cloud: "清华云盘",
+        mock_semesters: "沉淀治理",
         mock_t1: "线性代数 · 10421324",
         mock_t2: "微积分 A(1) · 10421055",
         mock_t3: "数据结构 · 30240184",
@@ -1141,12 +1150,12 @@
         b3_k: "无损课件与讲稿沉淀", b3_t: "纯标准库 JPEG / PNG → PDF 1.4 &amp; 字幕讲稿", b3_d: "纯标准库直出无损 PDF（同时支持 JPEG /DCTDecode 与 PNG /FlateDecode），并自动把雨课堂 .vtt/.srt 字幕沉淀为带时间戳的可检索 Markdown 讲稿。",
         b4_k: "多源收敛 &amp; 长期沉淀", b4_t: "courseX · 清华云盘 · SHA-256 去重导入", b4_d: "自动接入 tsinghua.app/courses 课程档案、递归拉取清华云盘分享链；内置 import / git-init / export --anonymize 与 .gitkeep 管理，让资料沉淀一键上云。",
         b5_k: "可信归档", b5_t: "一键全库完整性体检", b5_d: "内置 thu-learn verify 命令，逐文件检查全部 PDF 头部与 %%EOF 尾标、ZIP/PPTX/DOCX 压缩结构、MP4/MP3 媒体头、残留 .part 临时文件与目录规范。",
-        b6_k: "双语 & 隐私安全", b6_t: "zh / en 双语与 0600 本地会话", b6_d: "一键切换中/英文目录名与元数据文档，支持从 Orca 浏览器或 cURL 安全导入 Cookie，会话仅存本机 0600 权限文件，绝不保存明文密码。",
+        b6_k: "双语 &amp; 隐私安全", b6_t: "zh / en 双语与 0600 本地会话", b6_d: "一键切换中/英文目录名与元数据文档，支持从 Orca 浏览器或 cURL 安全导入 Cookie，会话仅存本机 0600 权限文件，绝不保存明文密码。",
         arch_eyebrow: "统一职能架构", arch_title: "六大一级目录，彻底告别套娃。",
         arch_sub: "无论单拉网络学堂、单拉荷塘雨课堂，还是双平台合并归档，每门课都严格共享同一套 00–05 结构，内部按来源清晰分流。",
         cli_eyebrow: "交互式命令构建", cli_title: "按需组合，一条命令直达。",
-        cli_sub: "支持多学期批量拉取、关键词排除、并发视频流调优、全库校验与 Python SDK 原生集成。",
-        tab_sync: "双平台同步", tab_ykt: "荷塘雨课堂", tab_verify: "全库体检",
+        cli_sub: "支持多学期批量拉取、courseX 补全、清华云盘抓取、个人资料去重导入、一键 git-init 与全库体检。",
+        tab_sync: "多源联合同步", tab_ykt: "荷塘雨课堂", tab_archive: "整理与沉淀", tab_verify: "全库体检",
         btn_copy: "复制", btn_copied: "已复制",
         qs_eyebrow: "三步上手", qs_title: "一分钟开始归档。",
         qs_1_t: "克隆即用", qs_1_d: "仅需 Python 3.11+，无任何第三方包安装等待。",
@@ -1156,11 +1165,12 @@
       en: {
         nav_features: "Features", nav_arch: "Architecture", nav_cli: "CLI Builder", nav_start: "Quick Start",
         hero_badge: "Python 3.11+ · Zero Dependencies",
-        hero_title: "Web Learning &amp; Rain Classroom,<br />finally unified.",
-        hero_sub: "A zero-dependency Python SDK, CLI, and local Studio Web UI crafted for Tsinghua University. One clean 00–05 functional tree, lossless slide-to-PDF compilation, concurrent resumable video downloads, and one-command integrity verification.",
+        hero_title: "Tsinghua coursework,<br />collected, structured, distilled.",
+        hero_sub: "A zero-dependency Python SDK, CLI, and local Studio Web UI for Tsinghua University. Unifies Web Learning, Rain Classroom, courseX, and Tsinghua Cloud into one 00–05 archive with lossless JPEG/PNG PDFs, resumable multi-stream videos, transcripts, SHA-256 local imports, and one-command Git readiness.",
         cta_start: "Get Started", cta_github: "View on GitHub ›",
-        mock_connected: "Both Platforms Live", mock_platforms: "Sources", mock_learn: "Web Learning", mock_ykt: "Rain Classroom",
-        mock_semesters: "Semesters",
+        mock_connected: "All Sources Ready", mock_platforms: "Sources", mock_learn: "Web Learning", mock_ykt: "Rain Classroom",
+        mock_cx: "courseX Catalog", mock_cloud: "Tsinghua Cloud",
+        mock_semesters: "Governance",
         mock_t1: "Linear Algebra · 10421324",
         mock_t2: "Calculus A(1) · 10421055",
         mock_t3: "Data Structures · 30240184",
@@ -1177,12 +1187,12 @@
         b3_k: "Lossless PDF &amp; Transcripts", b3_t: "Stdlib JPEG / PNG → PDF 1.4 &amp; Subtitles", b3_d: "Compiles both JPEG (/DCTDecode) and PNG (/FlateDecode) slides losslessly with zero dependencies, and converts .vtt/.srt subtitles into searchable Markdown transcripts.",
         b4_k: "Multi-Source &amp; Governance", b4_t: "courseX · Tsinghua Cloud · SHA-256 Import", b4_d: "Enriches courses from tsinghua.app/courses, recursively downloads cloud.tsinghua.edu.cn shares, and ships import / git-init / export --anonymize with automatic .gitkeep.",
         b5_k: "Verified Archives", b5_t: "One-command integrity audit", b5_d: "Run thu-learn verify to validate every PDF header/EOF, ZIP/Office archive, MP4/MP3 media signature, leftover .part files, and 00–05 layout compliance.",
-        b6_k: "Bilingual & Private", b6_t: "zh / en layouts & 0600 local sessions", b6_d: "Switch seamlessly between Chinese and English directory structures. Sessions are stored locally with 0600 permissions; plaintext passwords are never saved.",
+        b6_k: "Bilingual &amp; Private", b6_t: "zh / en layouts & 0600 local sessions", b6_d: "Switch seamlessly between Chinese and English directory structures. Sessions are stored locally with 0600 permissions; plaintext passwords are never saved.",
         arch_eyebrow: "Unified Architecture", arch_title: "Six top-level folders. Zero nested clutter.",
         arch_sub: "Whether syncing Web Learning, Rain Classroom, or both together, every course shares one flat 00–05 functional tree with clean source separation inside.",
         cli_eyebrow: "Interactive Builder", cli_title: "Compose once. Archive entire semesters.",
-        cli_sub: "Multi-semester sync, keyword exclusions, parallel video workers, archive verification, and first-class Python SDK support.",
-        tab_sync: "Dual-Platform Sync", tab_ykt: "Rain Classroom", tab_verify: "Verify Archive",
+        cli_sub: "Multi-semester sync, courseX catalog enrichment, Tsinghua Cloud share downloads, SHA-256 local imports, git-init, and verification.",
+        tab_sync: "Multi-Source Sync", tab_ykt: "Rain Classroom", tab_archive: "Consolidate & Git", tab_verify: "Verify Archive",
         btn_copy: "Copy", btn_copied: "Copied",
         qs_eyebrow: "Three Steps", qs_title: "Archive your semester in a minute.",
         qs_1_t: "Clone and run", qs_1_d: "Requires only Python 3.11+. No virtualenv or build step needed.",
@@ -1197,10 +1207,10 @@
         items: [
           {
             key: "00_课程信息",
-            tag: "元数据",
-            title: "00_课程信息 — 课程档案与全量学习日志",
-            desc: "集中保存网络学堂教学大纲、主讲教师、学分学时，以及荷塘雨课堂班级信息与分页拉取的完整教学活动日志。",
-            files: "00_课程信息/\n├── 网络学堂_课程信息.md\n├── 雨课堂_班级信息.md\n└── 雨课堂_学习日志.md"
+            tag: "三源档案",
+            title: "00_课程信息 — 网络学堂、雨课堂与 courseX 档案",
+            desc: "集中保存网络学堂教学大纲（跨学期连上自动分期保留）、荷塘雨课堂班级信息与学习日志，以及 tsinghua.app/courses 官方课号与排课档案。",
+            files: "00_课程信息/\n├── 网络学堂_课程信息.md\n├── 雨课堂_班级信息.md\n├── 雨课堂_学习日志.md\n└── courseX_课程档案.md"
           },
           {
             key: "01_公告",
@@ -1211,10 +1221,10 @@
           },
           {
             key: "02_课件与资料",
-            tag: "PDF 合成",
-            title: "02_课件与资料 — 官方原件与无损合成 PDF",
-            desc: "网络学堂按教师分类保留原始 PPTX/PDF/ZIP；雨课堂逐页原图自动无损编译为单份 PDF，并保留线上章节目录。",
-            files: "02_课件与资料/\n├── 网络学堂/<官方分类>/\n│   ├── 第01讲_绪论.pptx\n│   └── 参考书目.pdf\n└── 雨课堂/\n    ├── 课堂课件/<日期_堂次>/*.pdf\n    ├── 课后课件/<标题>/*.pdf\n    └── 线上章节/章节目录.md"
+            tag: "PDF + 云盘",
+            title: "02_课件与资料 — 官方课件、无损 PDF、清华云盘与个人资料",
+            desc: "网络学堂保留原始 PPTX/PDF；雨课堂逐页 JPEG/PNG 自动无损合成 PDF；自动抓取公告中的清华云盘目录并支持 SHA-256 去重导入个人笔记教材。",
+            files: "02_课件与资料/\n├── 网络学堂/<官方分类>/\n├── 雨课堂/\n│   ├── 课堂课件/<日期_堂次>/*.pdf\n│   ├── 课后课件/<标题>/*.pdf\n│   └── 线上章节/章节目录.md\n├── 清华云盘/<分享目录>/\n├── 个人补充与复习资料/\n└── 课程外链与仓库.md"
           },
           {
             key: "03_作业与测验",
@@ -1225,10 +1235,10 @@
           },
           {
             key: "04_回放与视频",
-            tag: "并发续传",
-            title: "04_回放与视频 — 索引清单、课堂回放与慕课视频",
-            desc: "即使暂不下载大视频也会自动生成完整回放与时长索引；开启 --videos 后支持多线程 HTTP Range 断点续传。",
-            files: "04_回放与视频/\n└── 雨课堂/\n    ├── 回放与视频索引.md\n    ├── 课堂回放/*.mp4 | *.mp3\n    └── 慕课视频/*.mp4"
+            tag: "续传 + 讲稿",
+            title: "04_回放与视频 — 并发回放、字幕讲稿与 .gitkeep 保护",
+            desc: "支持多流 HTTP Range 断点续传，自动将 .vtt/.srt 字幕转为带时间戳的 Markdown 讲稿；纯视频目录自动配置 .gitkeep 与 .gitignore 保护骨架。",
+            files: "04_回放与视频/\n└── 雨课堂/\n    ├── 回放与视频索引.md\n    ├── 课堂回放/\n    │   ├── .gitkeep\n    │   ├── 01_第1讲.mp4\n    │   └── 01_第1讲_sub1_讲稿.md\n    └── 慕课视频/.gitkeep"
           },
           {
             key: "05_讨论与答疑",
@@ -1244,10 +1254,10 @@
         items: [
           {
             key: "00_Course_Info",
-            tag: "Metadata",
-            title: "00_Course_Info — Course metadata & activity logs",
-            desc: "Stores Web Learning syllabus, instructor details, credits, plus Rain Classroom metadata and full paginated learning logs.",
-            files: "00_Course_Info/\n├── learn_course_info.md\n├── yuketang_classroom_info.md\n└── yuketang_activity_log.md"
+            tag: "3 Sources",
+            title: "00_Course_Info — Web Learning, Rain Classroom & courseX",
+            desc: "Unifies Web Learning syllabus (semester-safe on flat merges), Rain Classroom logs, and public tsinghua.app/courses catalog records.",
+            files: "00_Course_Info/\n├── learn_course_info.md\n├── yuketang_classroom_info.md\n├── yuketang_activity_log.md\n└── courseX_catalog.md"
           },
           {
             key: "01_Notices",
@@ -1258,10 +1268,10 @@
           },
           {
             key: "02_Courseware",
-            tag: "Lossless PDF",
-            title: "02_Courseware — Original files & compiled slide PDFs",
-            desc: "Preserves original filenames from Web Learning and compiles Rain Classroom slide images losslessly into readable PDFs.",
-            files: "02_Courseware/\n├── learn/<Category>/\n│   └── Lecture_01.pptx\n└── yuketang/\n    ├── Lectures/<Date_Title>/*.pdf\n    ├── Courseware_Cards/*.pdf\n    └── Online_Chapters/chapters.md"
+            tag: "PDF + Cloud",
+            title: "02_Courseware — Slides, lossless PDFs, Tsinghua Cloud & notes",
+            desc: "Preserves Web Learning originals, compiles JPEG/PNG Rain Classroom slides into PDFs, recursively pulls Tsinghua Cloud links, and deduplicates local imports.",
+            files: "02_Courseware/\n├── learn/<Category>/\n├── yuketang/\n│   ├── lecture_slides/<Date_Title>/*.pdf\n│   ├── courseware_cards/*.pdf\n│   └── online_chapters/chapters.md\n├── tsinghua_cloud/<token>/\n├── personal_materials/\n└── external_links.md"
           },
           {
             key: "03_Assignments",
@@ -1272,10 +1282,10 @@
           },
           {
             key: "04_Videos_and_Replays",
-            tag: "Resumable",
-            title: "04_Videos_and_Replays — Replay index & concurrent MP4s",
-            desc: "Always builds a complete replay duration index; enable --videos for concurrent HTTP Range resumable downloads.",
-            files: "04_Videos_and_Replays/\n└── yuketang/\n    ├── replays_index.md\n    ├── Lecture_Replays/*.mp4\n    └── MOOC_Videos/*.mp4"
+            tag: "Transcripts",
+            title: "04_Videos_and_Replays — Resumable replays, transcripts & .gitkeep",
+            desc: "Multi-stream HTTP Range video downloads, automatic VTT/SRT-to-Markdown transcripts, and automatic .gitkeep protection for Git-ignored media folders.",
+            files: "04_Videos_and_Replays/\n└── yuketang/\n    ├── replays_and_videos_index.md\n    ├── lecture_replays/\n    │   ├── .gitkeep\n    │   ├── 01_Lecture1.mp4\n    │   └── 01_Lecture1_sub1_讲稿.md\n    └── mooc_videos/.gitkeep"
           },
           {
             key: "05_Discussions",
@@ -1295,6 +1305,8 @@
     const cliFlags = {
       flat: true,
       yuketang: true,
+      coursex: true,
+      cloud: true,
       videos: false,
       en: false,
       multiSem: true,
@@ -1342,6 +1354,8 @@
           ["multiSem", "-s 2025-2026-1 -s 2025-2026-2"],
           ["flat", "--flat"],
           ["yuketang", "--yuketang"],
+          ["coursex", "--coursex"],
+          ["cloud", "--cloud"],
           ["videos", "--ykt-videos"],
           ["workers8", "--video-workers 8"],
           ["en", "--lang en"]
@@ -1359,10 +1373,40 @@
         parts.push("-o ~/Downloads/lessons");
         if (cliFlags.flat) parts.push("--flat");
         if (cliFlags.yuketang) parts.push("--yuketang");
+        if (cliFlags.coursex) parts.push("--coursex");
+        if (cliFlags.cloud) parts.push("--cloud");
         if (cliFlags.videos && cliFlags.yuketang) parts.push("--ykt-videos");
         if (cliFlags.workers8 && cliFlags.yuketang) parts.push("--video-workers 8");
         if (cliFlags.en) parts.push("--lang en");
         out.textContent = parts.join(" \\\n  ");
+      } else if (cliMode === "archive") {
+        out.textContent = pageLang === "zh"
+          ? `# 1. 从 tsinghua.app/courses 批量补全档案，并将纯雨课堂后缀改为 8 位官方课号
+thu-learn coursex ~/Downloads/lessons --rename
+
+# 2. 将本地个人作业/笔记按 SHA-256 去重导入对应课程目录
+thu-learn import ~/Desktop/线性代数笔记 --into ~/Downloads/lessons/线性代数_10421324
+
+# 3. 递归拉取清华云盘分享目录 + 将全部 .vtt/.srt 字幕转为可读 Markdown 讲稿
+thu-learn cloud https://cloud.tsinghua.edu.cn/d/<token>/ -o ~/Downloads/lessons/线性代数_10421324/02_课件与资料/清华云盘
+thu-learn subtitles ~/Downloads/lessons
+
+# 4. 一键生成 >=100MB .gitignore、补齐全部 .gitkeep、刷新总 README.md，并支持脱敏导出分享
+thu-learn git-init ~/Downloads/lessons
+thu-learn export ~/Downloads/lessons/线性代数_10421324 ./share-pack --anonymize`
+          : `# 1. Enrich from tsinghua.app/courses & normalize Rain Classroom IDs to 8-digit official course codes
+thu-learn coursex ~/Downloads/lessons --rename
+
+# 2. Import local notes/homework with automatic SHA-256 deduplication
+thu-learn import ~/Desktop/LinearAlgebraNotes --into ~/Downloads/lessons/Linear_Algebra_10421324
+
+# 3. Recursively fetch Tsinghua Cloud shares & convert .vtt/.srt subtitles to Markdown transcripts
+thu-learn cloud https://cloud.tsinghua.edu.cn/d/<token>/ -o ~/Downloads/lessons/Linear_Algebra_10421324/02_Courseware/tsinghua_cloud
+thu-learn subtitles ~/Downloads/lessons
+
+# 4. Prepare private Git repo (>=100MB .gitignore + .gitkeep + README.md) or export anonymized pack
+thu-learn git-init ~/Downloads/lessons
+thu-learn export ~/Downloads/lessons/Linear_Algebra_10421324 ./share-pack --anonymize`;
       } else if (cliMode === "ykt") {
         const defs = [
           ["multiSem", "-s 2025-2026-1"],
@@ -1396,25 +1440,29 @@ thu-learn verify ~/Downloads/lessons
 thu-learn verify ~/Downloads/lessons --json`;
       } else {
         out.textContent =
-`from thu_learn_sdk import CourseSyncer, LearnClient, SyncOptions, verify_archive
+`from thu_learn_sdk import (
+    CourseSyncer, LearnClient, SyncOptions,
+    CourseXClient, init_git_archive, verify_archive,
+)
 
 client = LearnClient()
 client.login_from_orca_browser()
 
 courses = client.get_courses("2025-2026-1")
-summary = CourseSyncer(client).sync_courses(
+CourseSyncer(client).sync_courses(
     courses,
     SyncOptions(
         output_dir="~/Downloads/lessons",
         flat_output=True,
         include_yuketang=True,
-        yuketang_download_videos=True,
+        include_coursex=True,
+        include_cloud_links=True,
         yuketang_video_workers=8,
     ),
 )
 
-report = verify_archive("~/Downloads/lessons")
-assert report.ok, report.to_dict()`;
+init_git_archive("~/Downloads/lessons")
+assert verify_archive("~/Downloads/lessons").ok`;
       }
     }
 
