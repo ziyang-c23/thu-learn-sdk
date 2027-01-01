@@ -26,7 +26,7 @@ from .auth import (
 )
 from .client import USER_AGENT, LearnAuthError, LearnError
 from .html_utils import sanitize_filename
-from .layout import CourseLayout, ensure_course_skeleton, get_layout
+from .layout import CourseLayout, ensure_course_skeleton, ensure_gitkeep, get_layout
 from .models import (
     Course,
     SyncEvent,
@@ -1076,6 +1076,7 @@ class YuketangSyncer:
         manifest["layout_version"] = 2
         manifest["classroom"] = classroom.to_dict()
         self._save_manifest(target_dir, manifest)
+        ensure_gitkeep(target_dir)
         return sum_obj
 
     # ------------------------------------------------------------------

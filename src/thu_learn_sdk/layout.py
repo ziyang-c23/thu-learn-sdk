@@ -179,3 +179,41 @@ def ensure_course_skeleton(course_dir: "Path", layout: CourseLayout) -> None:
         layout.dir_discussions,
     ):
         (root / name).mkdir(parents=True, exist_ok=True)
+
+
+def ensure_gitkeep(course_dir: "Path", ignored_media_exts: tuple[str, ...] = (".mp4", ".mp3", ".mov", ".avi")) -> int:
+    """Ensure empty (or media-only) leaf directories contain `.gitkeep` so Git preserves the full 00-05 tree.
+
+    Removes stale `.gitkeep` files from directories that now have regular tracked content.
+    Returns the number of `.gitkeep` files present after reconciliation.
+    """
+    from pathlib import Path
+
+    root = Path(course_dir)
+    if not root.is_dir():
+        return 0
+
+    kept = 0
+    # Walk bottom-up so parent checks see updated child state
+    all_dirs = sorted(
+        (p for p in root.rglob("*") if p.is_dir() and not p.name.startswith(".")),
+        key=lambda p: len(p.parts),
+        reverse=True,
+    )
+    for d in all_dirs:
+        subdirs = [p for p in d.iterdir() if p.is_dir() and not p.name.startswith(".")]
+        regular_files = [
+            p
+            for p in d.iterdir()
+            if p.is_file()
+            and not p.name.startswith(".")
+            and p.suffix.lower() not in ignored_media_exts
+        ]
+        gitkeep = d / ".gitkeep"
+        if not subdirs and not regular_files:
+            if not gitkeep.exists():
+                gitkeep.write_text("", encoding="utf-8")
+            kept += 1
+        elif gitkeep.exists():
+            gitkeep.unlink(missing_ok=True)
+    return kept

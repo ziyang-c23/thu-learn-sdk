@@ -627,6 +627,24 @@ class TestVerifyAndCli(unittest.TestCase):
         self.assertEqual(ns_v.command, "verify")
         self.assertTrue(ns_v.json)
 
+    def test_ensure_gitkeep_preserves_empty_and_media_only_dirs(self) -> None:
+        from thu_learn_sdk.layout import ensure_course_skeleton, ensure_gitkeep, get_layout
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cdir = Path(tmp) / "空课程_123"
+            ensure_course_skeleton(cdir, get_layout("zh"))
+            (cdir / "02_课件与资料" / "a.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+            (cdir / "04_回放与视频" / "lec1.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+            kept = ensure_gitkeep(cdir)
+            self.assertEqual(kept, 5)
+            self.assertFalse((cdir / "02_课件与资料" / ".gitkeep").exists())
+            self.assertTrue((cdir / "04_回放与视频" / ".gitkeep").exists())
+            self.assertTrue((cdir / "05_讨论与答疑" / ".gitkeep").exists())
+            # Adding a regular file removes stale .gitkeep on next reconciliation
+            (cdir / "05_讨论与答疑" / "讨论汇总.md").write_text("# ok\n", encoding="utf-8")
+            ensure_gitkeep(cdir)
+            self.assertFalse((cdir / "05_讨论与答疑" / ".gitkeep").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

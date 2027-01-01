@@ -9,7 +9,7 @@ from typing import Callable
 
 from .client import LearnClient
 from .html_utils import sanitize_filename
-from .layout import ALL_SECTION_MARKERS, CourseLayout, ensure_course_skeleton, get_layout
+from .layout import ALL_SECTION_MARKERS, CourseLayout, ensure_course_skeleton, ensure_gitkeep, get_layout
 from .models import (
     Course,
     CourseFile,
@@ -412,6 +412,7 @@ class CourseSyncer:
         manifest["layout_version"] = 2
         manifest["course"] = course.to_dict()
         self._save_manifest(course_dir, manifest)
+        ensure_gitkeep(course_dir)
 
         return course_dir
 
