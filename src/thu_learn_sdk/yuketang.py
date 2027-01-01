@@ -302,29 +302,47 @@ class YuketangClient:
         filename: str,
         progress_cb: Callable[[int, int], None] | None = None,
         expected_size: int = 0,
-        max_retries: int = 3,
+        max_retries: int = 5,
     ) -> tuple[Path, int]:
-        """Stream a Rain Classroom media/slide file to dest_dir with Content-Length verification and retries."""
+        """Stream a Rain Classroom media/slide file to dest_dir with HTTP Range resume, Content-Length verification, and retries."""
         dest_dir.mkdir(parents=True, exist_ok=True)
         safe_name = sanitize_filename(filename)
         target = dest_dir / safe_name
+        tmp = target.with_name(f".{target.name}.part")
         attempts = max(1, int(max_retries))
         last_exc: Exception | None = None
 
         for attempt in range(1, attempts + 1):
-            tmp = target.with_name(f".{target.name}.part")
             try:
-                req = urllib.request.Request(
-                    url,
-                    headers={"User-Agent": USER_AGENT, "Referer": f"{self.origin}/"},
-                )
+                existing_offset = tmp.stat().st_size if tmp.exists() else 0
+                req_headers = {"User-Agent": USER_AGENT, "Referer": f"{self.origin}/"}
+                if existing_offset > 0:
+                    req_headers["Range"] = f"bytes={existing_offset}-"
+                req = urllib.request.Request(url, headers=req_headers)
                 with self._opener.open(req, timeout=max(self.timeout, 120.0)) as resp:
+                    status = getattr(resp, "status", 200)
                     content_length = int(resp.headers.get("Content-Length") or 0)
-                    required_size = content_length if content_length > 0 else max(0, int(expected_size))
-                    written = 0
-                    with tmp.open("wb") as fh:
+                    resuming = status == 206 and existing_offset > 0
+                    if resuming:
+                        cr = resp.headers.get("Content-Range") or ""
+                        total_from_cr = 0
+                        if "/" in cr:
+                            tail = cr.rsplit("/", 1)[1].strip()
+                            if tail.isdigit():
+                                total_from_cr = int(tail)
+                        required_size = total_from_cr or (
+                            existing_offset + content_length if content_length > 0 else max(0, int(expected_size))
+                        )
+                        written = existing_offset
+                        mode = "ab"
+                    else:
+                        required_size = content_length if content_length > 0 else max(0, int(expected_size))
+                        written = 0
+                        mode = "wb"
+
+                    with tmp.open(mode) as fh:
                         while True:
-                            chunk = resp.read(65536)
+                            chunk = resp.read(262144)
                             if not chunk:
                                 break
                             fh.write(chunk)
@@ -338,15 +356,19 @@ class YuketangClient:
                     tmp.replace(target)
                     return target, written
             except urllib.error.HTTPError as exc:
-                tmp.unlink(missing_ok=True)
-                if 400 <= exc.code < 500:
+                if exc.code == 416:
+                    # Stale partial file exceeds remote range; reset and retry from 0
+                    tmp.unlink(missing_ok=True)
+                    last_exc = exc
+                elif 400 <= exc.code < 500:
+                    tmp.unlink(missing_ok=True)
                     raise LearnError(f"下载失败 HTTP {exc.code}: {safe_name}") from exc
-                last_exc = exc
+                else:
+                    last_exc = exc
             except Exception as exc:
-                tmp.unlink(missing_ok=True)
                 last_exc = exc
             if attempt < attempts:
-                time.sleep(min(2 * attempt, 5))
+                time.sleep(min(2 * attempt, 8))
 
         assert last_exc is not None
         raise last_exc
@@ -907,6 +929,7 @@ class YuketangSyncer:
                     if prob_lines:
                         all_problem_sections.append(f"## {folder_name}\n\n" + "\n".join(prob_lines) + "\n")
                     sum_obj.lessons_synced += 1
+                    self._save_manifest(target_dir, manifest)
                 except Exception as exc:
                     msg = (
                         f"[Rain Classroom: {classroom.course_name}] Lecture failed ({act.title}): {exc}"

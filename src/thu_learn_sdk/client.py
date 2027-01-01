@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import http.cookiejar
 import json
 import re
@@ -407,13 +408,13 @@ class LearnClient:
             courses.append(
                 Course(
                     id=str(row.get("wlkcid") or ""),
-                    name=str(row.get("kcm") or row.get("zywkcm") or ""),
-                    english_name=str(row.get("ywkcm") or ""),
+                    name=html.unescape(str(row.get("kcm") or row.get("zywkcm") or "")),
+                    english_name=html.unescape(str(row.get("ywkcm") or "")),
                     course_number=str(row.get("kch") or ""),
                     course_index=str(row.get("kxhnumber") or row.get("kxh") or ""),
-                    teacher_name=str(row.get("jsm") or ""),
+                    teacher_name=html.unescape(str(row.get("jsm") or "")),
                     semester_id=str(row.get("xnxq") or sid),
-                    time_location=str(row.get("sjddb") or ""),
+                    time_location=html.unescape(str(row.get("sjddb") or "")),
                     file_count=int(row.get("xskjs") or row.get("jxkjs") or 0),
                     notice_count=int(row.get("ggzs") or row.get("ggs") or 0),
                     homework_count=int(row.get("zyzs") or row.get("zys") or 0),
@@ -479,7 +480,7 @@ class LearnClient:
                 Notice(
                     id=ggid,
                     course_id=course_id,
-                    title=str(row.get("bt") or ""),
+                    title=html.unescape(str(row.get("bt") or "")),
                     publisher=str(row.get("fbrxm") or row.get("fbr") or ""),
                     publish_time=str(row.get("fbsjStr") or row.get("fbsj") or ""),
                     content_html=raw_html,
@@ -524,7 +525,7 @@ class LearnClient:
                     id=str(r.get("kjxxid") or wjid),
                     file_id=wjid,
                     course_id=course_id,
-                    title=str(r.get("bt") or ""),
+                    title=html.unescape(str(r.get("bt") or "")),
                     file_type=str(r.get("wjlx") or "").lstrip("."),
                     size_bytes=int(r.get("wjdx") or 0),
                     size_text=str(r.get("fileSize") or ""),
@@ -562,7 +563,7 @@ class LearnClient:
                         id=zyid,
                         student_homework_id=str(r.get("xszyid") or ""),
                         course_id=course_id,
-                        title=str(r.get("bt") or ""),
+                        title=html.unescape(str(r.get("bt") or "")),
                         index=int(r.get("wz") or 0),
                         status=status,
                         start_time=str(r.get("kssjStr") or ""),
@@ -623,7 +624,7 @@ class LearnClient:
                 Discussion(
                     id=str(r.get("id") or ""),
                     course_id=course_id,
-                    title=str(r.get("bt") or ""),
+                    title=html.unescape(str(r.get("bt") or "")),
                     author=str(r.get("fbrxm") or r.get("fbr") or ""),
                     publish_time=str(r.get("fbsj") or ""),
                     reply_count=int(r.get("hfcs") or 0),
