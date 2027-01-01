@@ -142,8 +142,8 @@ print(summary.to_dict())
 | 书院与院系课程汇总 | [THSS-CRACKER（软件学院）](https://github.com/Starrah/THSS-CRACKER) | 清华软件学院课程评测、作业与大作业经验汇总 |
 | 书院与院系课程汇总 | [HelinXu/THUDA-9（自动化系笔记）](https://github.com/HelinXu/THUDA-9) | 清华自动化系课程笔记汇总（控制/信号/电路方向） |
 | 书院与院系课程汇总 | [Tsinghua-EE-Undergraduate-Notes（电子系笔记）](https://github.com/wln20/Tsinghua-EE-Undergraduate-Notes) | 清华电子系本科专业课日常笔记与 CheatSheet 汇总 |
+| 书院与院系课程汇总 | [车辆学院学习资料库（SVM）](https://gitlab.com/svm.shengxue/learningmaterials/) | 清华大学车辆与运载学院托管在 GitLab 的专业课课件与复习资料汇总 |
 | 往年题与综合课程库 | [华清大学课程攻略共享计划（往年题库）](https://in.closed.social:9443/pastExam/) | 全校公共课与各院系专业课往年试卷与复习题库汇总 |
-| 往年题与综合课程库 | [SVM.shengxue LearningMaterials](https://gitlab.com/svm.shengxue/learningmaterials/) | GitLab 托管的工科/车辆方向课程课件与复习资料汇总 |
-| 清华云盘课程共享库 | [清华云盘共享库 · 学习资料](https://cloud.tsinghua.edu.cn/d/0e830015c1b0494ababd/?p=%2F&mode=list) | 公共基础与专业课程学习资料共享网盘链接 |
-| 清华云盘课程共享库 | [行健书院学习网盘](https://cloud.tsinghua.edu.cn/d/f60f12191bb1462fac36/?p=%2F&mode=list) | 行健书院课程资料、培养方案与学习导图共享网盘链接 |
-| 清华云盘课程共享库 | [清华综合共享学习网盘](https://cloud.tsinghua.edu.cn/d/f60074ea86454216bf21/) | 按大一至大四必限/任选分类的课程资料与笔记共享网盘链接 |
+| 清华云盘院系学习库 | [医 / 药 / 生医工学习资料网盘](https://cloud.tsinghua.edu.cn/d/0e830015c1b0494ababd/?p=%2F&mode=list) | 医学实验班、生物医学工程与药学院课程资料、电子书及推研手册，并附带 14 个其他院系课程目录 |
+| 清华云盘院系学习库 | [行健书院学习网盘](https://cloud.tsinghua.edu.cn/d/f60f12191bb1462fac36/?p=%2F&mode=list) | 行健书院大一至大四课程资料、课组选修、各级培养方案、学习手册与网盘导图 |
+| 清华云盘院系学习库 | [机械系学习资料网盘](https://cloud.tsinghua.edu.cn/d/f60074ea86454216bf21/) | 清华大学机械工程系大一至大四必限/任选课程、教材专区、学习笔记、辅修与推研资料 |
