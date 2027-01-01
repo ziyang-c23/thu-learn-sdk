@@ -528,12 +528,11 @@
       font-family: var(--font-mono);
       font-size: 12px;
     }
-    .chip-old {
-      background: rgba(0, 0, 0, 0.05);
+    .chip-src {
+      background: rgba(0, 0, 0, 0.045);
       color: var(--ink-secondary);
       padding: 8px 12px;
       border-radius: 10px;
-      text-decoration: line-through;
     }
     .chip-new {
       background: #fff;
@@ -1035,13 +1034,13 @@
 
           <article class="card span-6 reveal">
             <div>
-              <div class="card-kicker" data-i18n="b4_k">智能归类 &amp; 长期沉淀</div>
-              <h3 data-i18n="b4_t">未央课名还原 · courseX · 自动 .gitkeep</h3>
-              <p data-i18n="b4_d">自动剥离「未央计划」前缀、解码 HTML 实体并合并跨平台课程；支持 --coursex 补全官方课号与排课，自动维护 .gitkeep 与跨学期合流防覆盖。</p>
+              <div class="card-kicker" data-i18n="b4_k">多源收敛 &amp; 长期沉淀</div>
+              <h3 data-i18n="b4_t">跨平台自动对齐 · courseX · .gitkeep</h3>
+              <p data-i18n="b4_d">自动识别并合并网络学堂与荷塘雨课堂同名课程（清洗学期前缀、课序号与 HTML 实体）；支持 --coursex 补全官方课号与排课，自动维护 .gitkeep 与跨学期合流防覆盖。</p>
             </div>
             <div class="chip-transform">
-              <div class="chip-old">2026春季未央计划 (未央.数据结构与算法)</div>
-              <div class="chip-new">数据结构与算法 · 2025-2026-2 · courseX + .gitkeep ✓</div>
+              <div class="chip-src" data-i18n="b4_old">learn2018 · 2025秋-线性代数-02 · courseX</div>
+              <div class="chip-new" data-i18n="b4_new">→ 线性代数_10421324/ · 00–05 统一归档 + .gitkeep ✓</div>
             </div>
           </article>
 
@@ -1278,7 +1277,9 @@
         b2_k: "高速传输引擎", b2_t: "多流并发 + HTTP Range 断点续传", b2_d: "针对雨课堂单连接约 1 MB/s 限速内置多线程视频并发下载（--video-workers），配合网络学堂与雨课堂双端 HTTP Range 断点续传与 Content-Length 严格校验，断流零浪费。",
         b2_s1: "单连接串行", b2_s2: "多流并发 + Range 续传",
         b3_k: "无损课件与讲稿沉淀", b3_t: "纯标准库 JPEG / PNG → PDF 1.4 &amp; 字幕讲稿", b3_d: "纯标准库直出无损 PDF（同时支持 JPEG /DCTDecode 与 PNG /FlateDecode），并自动把雨课堂 .vtt/.srt 字幕沉淀为带时间戳的可检索 Markdown 讲稿。",
-        b4_k: "智能归类 &amp; 长期沉淀", b4_t: "未央课名还原 · courseX · 自动 .gitkeep", b4_d: "自动剥离「未央计划」前缀、解码 HTML 实体并合并跨平台课程；支持 --coursex 补全官方课号与排课，自动维护 .gitkeep 与跨学期合流防覆盖。",
+        b4_k: "多源收敛 &amp; 长期沉淀", b4_t: "跨平台自动对齐 · courseX · .gitkeep", b4_d: "自动识别并合并网络学堂与荷塘雨课堂同名课程（清洗学期前缀、课序号与 HTML 实体）；支持 --coursex 补全官方课号与排课，自动维护 .gitkeep 与跨学期合流防覆盖。",
+        b4_old: "learn2018 · 2025秋-线性代数-02 · courseX",
+        b4_new: "→ 线性代数_10421324/ · 00–05 统一归档 + .gitkeep ✓",
         b5_k: "可信归档", b5_t: "一键全库完整性体检", b5_d: "内置 thu-learn verify 命令，逐文件检查全部 PDF 头部与 %%EOF 尾标、ZIP/PPTX/DOCX 压缩结构、MP4/MP3 媒体头、残留 .part 临时文件与目录规范。",
         b6_k: "双语 &amp; 隐私安全", b6_t: "zh / en 双语与 0600 本地会话", b6_d: "一键切换中/英文目录名与元数据文档，支持从 Orca 浏览器或 cURL 安全导入 Cookie，会话仅存本机 0600 权限文件，绝不保存明文密码。",
         arch_eyebrow: "统一职能架构", arch_title: "六大一级目录，彻底告别套娃。",
@@ -1331,7 +1332,9 @@
         b2_k: "High-Throughput Engine", b2_t: "Concurrent streams + HTTP Range resume", b2_d: "Bypasses Rain Classroom's ~1 MB/s per-stream cap with multi-stream video workers (--video-workers), paired with HTTP Range resume and Content-Length checks on both platforms.",
         b2_s1: "Single-stream serial", b2_s2: "Multi-stream + Range resume",
         b3_k: "Lossless PDF &amp; Transcripts", b3_t: "Stdlib JPEG / PNG → PDF 1.4 &amp; Subtitles", b3_d: "Compiles both JPEG (/DCTDecode) and PNG (/FlateDecode) slides losslessly with zero dependencies, and converts .vtt/.srt subtitles into searchable Markdown transcripts.",
-        b4_k: "Smart Consolidation", b4_t: "Clean Titles · courseX · Auto .gitkeep", b4_d: "Strips umbrella prefixes, decodes HTML entities, merges cross-platform classes, enriches metadata via --coursex, and keeps 00–05 Git trees intact with automatic .gitkeep.",
+        b4_k: "Multi-Source Consolidation", b4_t: "Auto Alignment · courseX · .gitkeep", b4_d: "Matches and merges Web Learning and Rain Classroom courses automatically (normalizing term prefixes, section tags, and HTML entities), enriches metadata via --coursex, and keeps 00–05 Git trees intact with .gitkeep.",
+        b4_old: "learn2018 · 2025Fall-LinearAlgebra-02 · courseX",
+        b4_new: "→ Linear Algebra_10421324/ · Unified 00–05 + .gitkeep ✓",
         b5_k: "Verified Archives", b5_t: "One-command integrity audit", b5_d: "Run thu-learn verify to validate every PDF header/EOF, ZIP/Office archive, MP4/MP3 media signature, leftover .part files, and 00–05 layout compliance.",
         b6_k: "Bilingual &amp; Private", b6_t: "zh / en layouts & 0600 local sessions", b6_d: "Switch seamlessly between Chinese and English directory structures. Sessions are stored locally with 0600 permissions; plaintext passwords are never saved.",
         arch_eyebrow: "Unified Architecture", arch_title: "Six top-level folders. Zero nested clutter.",

@@ -58,7 +58,7 @@ thu-learn sync -c 经济学通论 -o ~/Downloads --flat
 thu-learn sync -s 2025-2026-1 -s 2025-2026-2 -o ~/Downloads/lessons --flat --yuketang --coursex --ykt-videos --video-workers 8
 thu-learn sync --all-semesters --exclude 体育 -o ~/Downloads/lessons --yuketang
 
-# 4. 荷塘雨课堂独立命令（支持按学期筛选、未央计划原课名还原与排除过滤）
+# 4. 荷塘雨课堂独立命令（支持按学期筛选、课名清洗还原与排除过滤）
 thu-learn ykt login --from-orca
 thu-learn ykt courses -s 2025-2026-1
 thu-learn ykt sync -s 2025-2026-1 -c 机器学习 -o ~/Downloads/lessons --flat --videos --video-workers 8
