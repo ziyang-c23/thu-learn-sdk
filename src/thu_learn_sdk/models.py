@@ -198,6 +198,8 @@ class SyncOptions:
     yuketang_download_videos: bool = False  # Download Rain Classroom replay & MOOC videos (can be large)
     yuketang_keep_slide_images: bool = False  # Keep individual slide JPEGs alongside compiled PDFs
     yuketang_video_workers: int = 4  # Concurrent video download streams for Rain Classroom
+    include_coursex: bool = False  # Enrich 00_Course_Info with public https://tsinghua.app/courses catalog data
+    include_cloud_links: bool = False  # Auto-download cloud.tsinghua.edu.cn share links found in notices/assignments
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

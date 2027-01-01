@@ -2,7 +2,7 @@
 
 > **项目官网（GitHub Pages）**：[https://ziyang-c23.github.io/thu-learn-sdk/](https://ziyang-c23.github.io/thu-learn-sdk/)
 
-清华大学网络学堂（`learn.tsinghua.edu.cn` / learn2018）与 **荷塘雨课堂（`pro.yuketang.cn`）** **零第三方依赖** Python SDK、命令行工具（CLI）与本地可视化 Web UI。支持按学期与课程一键增量归档**课程信息、公告全文及内嵌图片/二维码、全部课件原文件、作业说明与附件（含题目附件、本人提交及批改附件）、课程讨论、以及荷塘雨课堂课堂课件（自动零依赖无损合成 PDF）、多流并发断点续传课堂回放视频、课后课件、慕课章节与测验记录**，内置 **`thu-learn verify`** 全库完整性体检，并自动生成结构化 `README.md`。
+清华大学课程资料**收集、整理、去重与长期沉淀**工具套件（**零第三方依赖** Python SDK、CLI 与本地 Studio Web UI）。统一打通**网络学堂（`learn.tsinghua.edu.cn`）**、**荷塘雨课堂（`pro.yuketang.cn`）**、**courseX 课程档案（`tsinghua.app/courses`）**与**清华云盘（`cloud.tsinghua.edu.cn`）**，支持纯标准库 JPEG/PNG 无损合成 PDF、多流并发断点续传回放视频、字幕转讲稿、本地个人资料 SHA-256 去重导入、`.gitkeep` 与 `>=100 MB` `.gitignore` 一键仓库沉淀以及脱敏分享导出。
 
 ---
 
@@ -66,6 +66,14 @@ thu-learn ykt sync -s 2025-2026-1 --exclude 深度学习 -o ~/Downloads/lessons 
 # 5. 一键全库完整性体检（校验 PDF / ZIP / Office / MP4 / MP3、.part 残留与 00-05 结构）
 thu-learn verify ~/Downloads/lessons
 thu-learn verify ~/Downloads/lessons --json
+
+# 6. 多源补全与长期沉淀工具链（v0.4.0）
+thu-learn coursex ~/Downloads/lessons                           # 从 tsinghua.app/courses 批量补全课程档案
+thu-learn cloud https://cloud.tsinghua.edu.cn/d/<token>/ -o dir # 递归拉取清华云盘分享目录
+thu-learn subtitles ~/Downloads/lessons                         # 雨课堂 .vtt/.srt 字幕转可读 Markdown 讲稿
+thu-learn import ~/Desktop/旧作业 --into ~/Downloads/lessons/线性代数_10421324  # SHA-256 去重导入个人资料
+thu-learn git-init ~/Downloads/lessons                          # 一键生成 >=100MB .gitignore + .gitkeep + 总 README.md
+thu-learn export ~/Downloads/lessons/线性代数_10421324 ./share --anonymize      # 脱敏导出可分享资料包
 ```
 
 ### 3. 作为 Python SDK 调用

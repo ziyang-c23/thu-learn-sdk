@@ -645,6 +645,87 @@ class TestVerifyAndCli(unittest.TestCase):
             ensure_gitkeep(cdir)
             self.assertFalse((cdir / "05_讨论与答疑" / ".gitkeep").exists())
 
+    def test_v04_png_pdf_subtitles_cloud_coursex_and_archive_tools(self) -> None:
+        import struct
+        import zlib
+        from thu_learn_sdk.archive import export_clean_archive, import_local_materials, init_git_archive
+        from thu_learn_sdk.cloud import extract_cloud_links, extract_git_links
+        from thu_learn_sdk.coursex import CourseXClient
+        from thu_learn_sdk.pdf_utils import images_to_pdf
+        from thu_learn_sdk.subtitles import subtitle_to_markdown
+
+        # 1. Pure-stdlib PNG -> PDF compilation
+        def _chunk(ctype: bytes, data: bytes) -> bytes:
+            return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+        ihdr = struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)  # 2x2 RGB
+        raw_pixels = b"\x00" + b"\xff\x00\x00\x00\xff\x00" + b"\x00" + b"\x00\x00\xff\xff\xff\x00"
+        png = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw_pixels)) + _chunk(b"IEND", b"")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p_png = root / "slide.png"
+            p_png.write_bytes(png)
+            out_pdf = root / "out.pdf"
+            compiled = images_to_pdf([p_png], out_pdf)
+            self.assertIsNotNone(compiled)
+            pdf_bytes = out_pdf.read_bytes()
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4"))
+            self.assertIn(b"/FlateDecode", pdf_bytes)
+            self.assertIn(b"%%EOF", pdf_bytes)
+
+            # 2. Subtitle VTT -> Markdown transcript
+            vtt = root / "lec1.vtt"
+            vtt.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n第一句话\n\n00:00:05.000 --> 00:00:08.000\n第二句话\n", encoding="utf-8")
+            md = subtitle_to_markdown(vtt)
+            self.assertIsNotNone(md)
+            assert md is not None
+            self.assertIn("第一句话", md.read_text(encoding="utf-8"))
+
+            # 3. Cloud & Git link extraction
+            text = "资料见 https://cloud.tsinghua.edu.cn/d/abc123def/ 密码: thu2026 以及 https://git.tsinghua.edu.cn/lab/demo.git"
+            clinks = extract_cloud_links(text)
+            self.assertEqual(len(clinks), 1)
+            self.assertEqual(clinks[0].token, "abc123def")
+            self.assertEqual(clinks[0].password, "thu2026")
+            self.assertEqual(extract_git_links(text), ["https://git.tsinghua.edu.cn/lab/demo"])
+
+            # 4. courseX HTML parser
+            sample_html = (
+                "<html><body><p>星期四 Thursday</p><p>courseX</p><p>课程详情</p>"
+                "<p>2025-2026 学年秋季学期</p><p>10421324</p><p>-</p><p>0</p>"
+                "<h1>线性代数</h1><p>Linear Algebra</p><h2>张老师</h2>"
+                "<ul><li>星期一第1节(全周)六教6A101</li></ul></body></html>"
+            )
+            cx = CourseXClient.parse_course_page("2025-2026-1123", "https://tsinghua.app/courses/2025-2026-1123", sample_html)
+            self.assertIsNotNone(cx)
+            assert cx is not None
+            self.assertEqual(cx.name_zh, "线性代数")
+            self.assertEqual(cx.name_en, "Linear Algebra")
+            self.assertEqual(cx.course_number, "10421324")
+
+            # 5. import_local_materials (SHA-256 dedup), init_git_archive, export_clean_archive
+            archive_root = root / "lessons"
+            cdir = archive_root / "线性代数_10421324"
+            src_personal = root / "my_files"
+            (src_personal / "复习").mkdir(parents=True)
+            (src_personal / "复习" / "期中笔记.md").write_text("学号 2023012345 复习笔记", encoding="utf-8")
+            imp1 = import_local_materials(src_personal, cdir)
+            self.assertEqual(imp1.files_copied, 1)
+            imp2 = import_local_materials(src_personal, cdir)
+            self.assertEqual(imp2.duplicates_skipped, 1)
+
+            gsum = init_git_archive(archive_root)
+            self.assertTrue(Path(gsum.gitignore_path).is_file())
+            self.assertTrue(Path(gsum.readme_path).is_file())
+
+            exp_dir = root / "exported"
+            esum = export_clean_archive(cdir, exp_dir, anonymize=True)
+            self.assertGreaterEqual(esum.files_exported, 1)
+            exported_note = list(exp_dir.rglob("期中笔记.md"))[0].read_text(encoding="utf-8")
+            self.assertNotIn("2023012345", exported_note)
+            self.assertIn("STUDENT_ID", exported_note)
+
 
 if __name__ == "__main__":
     unittest.main()

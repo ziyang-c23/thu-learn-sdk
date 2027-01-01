@@ -40,7 +40,8 @@ from .models import (
     YuketangSyncOptions,
     YuketangSyncSummary,
 )
-from .pdf_utils import jpegs_to_pdf
+from .pdf_utils import images_to_pdf as jpegs_to_pdf
+from .subtitles import subtitle_to_markdown
 
 YUKETANG_ORIGIN = "https://pro.yuketang.cn"
 EventCallback = Callable[[SyncEvent], None]
@@ -1208,6 +1209,10 @@ class YuketangSyncer:
                         )
                         dl_records[sub_key] = {"path": self._to_rel_path(root_dir, sub_path), "size": sub_sz}
                         summary.bytes_downloaded += sub_sz
+                        try:
+                            subtitle_to_markdown(sub_path)
+                        except Exception:
+                            pass
                     except Exception:
                         pass
 
@@ -1304,7 +1309,8 @@ class YuketangSyncer:
 
             def _fetch_one(pair: tuple[int, YuketangSlide]) -> tuple[int, Path, int]:
                 i, sl = pair
-                img_path, sz = self.client.download_file(sl.image_url, dest_dir=slides_dir, filename=f"{i:03d}.jpg")
+                ext = ".png" if ".png" in sl.image_url.lower().split("?")[0] else ".jpg"
+                img_path, sz = self.client.download_file(sl.image_url, dest_dir=slides_dir, filename=f"{i:03d}{ext}")
                 return i, img_path, sz
 
             workers = min(self.slide_workers, len(ordered))

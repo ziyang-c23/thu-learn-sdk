@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thu-learn-sdk"
-version = "0.3.0"
+version = "0.4.0"
 description = "Zero-dependency Python SDK, CLI, and local Web UI for archiving Tsinghua Web Learning and Rain Classroom courses."
 readme = "README.md"
 requires-python = ">=3.11"

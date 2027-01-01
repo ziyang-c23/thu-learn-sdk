@@ -1,8 +1,9 @@
-"""Zero-dependency JPEG-to-PDF compiler for Rain Classroom slide decks."""
+"""Zero-dependency JPEG & PNG to PDF 1.4 compiler for Rain Classroom slide decks."""
 
 from __future__ import annotations
 
 import struct
+import zlib
 from pathlib import Path
 
 
@@ -28,7 +29,6 @@ def _parse_jpeg_info(data: bytes) -> tuple[int, int, int] | None:
         seg_len = struct.unpack(">H", data[i : i + 2])[0]
         if seg_len < 2 or i + seg_len > n:
             break
-        # SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
         if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
             if seg_len >= 8:
                 height, width, comps = struct.unpack(">HHB", data[i + 3 : i + 8])
@@ -39,31 +39,120 @@ def _parse_jpeg_info(data: bytes) -> tuple[int, int, int] | None:
     return None
 
 
-def jpegs_to_pdf(image_paths: list[Path], output_pdf: Path) -> Path | None:
-    """Compile a sequence of JPEG slide images into a single lossless PDF 1.4 file (stdlib only).
+def _paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
 
-    Returns output_pdf on success, or None if no valid JPEG images were provided.
+
+def _parse_png_to_rgb_flate(data: bytes) -> tuple[bytes, int, int, int] | None:
+    """Decode non-interlaced 8-bit PNG (Gray/RGB/RGBA/GrayA) into zlib-compressed PDF raw pixels."""
+    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    width = height = bit_depth = color_type = interlace = 0
+    idat = bytearray()
+    n = len(data)
+    while pos + 8 <= n:
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        ctype = data[pos + 4 : pos + 8]
+        chunk = data[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR" and len(chunk) >= 13:
+            width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(">IIBBBBB", chunk[:13])
+        elif ctype == b"IDAT":
+            idat.extend(chunk)
+        elif ctype == b"IEND":
+            break
+
+    if width <= 0 or height <= 0 or bit_depth != 8 or interlace != 0 or color_type not in (0, 2, 4, 6):
+        return None
+
+    bpp = {0: 1, 2: 3, 4: 2, 6: 4}[color_type]
+    stride = width * bpp
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except Exception:
+        return None
+    if len(raw) < height * (stride + 1):
+        return None
+
+    recon = bytearray(height * stride)
+    for y in range(height):
+        row_start = y * (stride + 1)
+        ftype = raw[row_start]
+        src_row = raw[row_start + 1 : row_start + 1 + stride]
+        dst_off = y * stride
+        prev_off = (y - 1) * stride
+        for x in range(stride):
+            val = src_row[x]
+            left = recon[dst_off + x - bpp] if x >= bpp else 0
+            up = recon[prev_off + x] if y > 0 else 0
+            up_left = recon[prev_off + x - bpp] if (y > 0 and x >= bpp) else 0
+            if ftype == 1:
+                val = (val + left) & 0xFF
+            elif ftype == 2:
+                val = (val + up) & 0xFF
+            elif ftype == 3:
+                val = (val + ((left + up) >> 1)) & 0xFF
+            elif ftype == 4:
+                val = (val + _paeth(left, up, up_left)) & 0xFF
+            recon[dst_off + x] = val
+
+    # Composite alpha onto white background if RGBA / GrayA
+    if color_type == 6:
+        rgb = bytearray(width * height * 3)
+        j = 0
+        for i in range(0, len(recon), 4):
+            r, g, b, a = recon[i], recon[i + 1], recon[i + 2], recon[i + 3]
+            inv = 255 - a
+            rgb[j] = (r * a + 255 * inv) // 255
+            rgb[j + 1] = (g * a + 255 * inv) // 255
+            rgb[j + 2] = (b * a + 255 * inv) // 255
+            j += 3
+        return zlib.compress(bytes(rgb), level=6), width, height, 3
+    if color_type == 4:
+        gray = bytearray(width * height)
+        j = 0
+        for i in range(0, len(recon), 2):
+            v, a = recon[i], recon[i + 1]
+            gray[j] = (v * a + 255 * (255 - a)) // 255
+            j += 1
+        return zlib.compress(bytes(gray), level=6), width, height, 1
+
+    return zlib.compress(bytes(recon), level=6), width, height, (1 if color_type == 0 else 3)
+
+
+def images_to_pdf(image_paths: list[Path], output_pdf: Path) -> Path | None:
+    """Compile a sequence of JPEG and/or PNG slide images into a single lossless PDF 1.4 file (stdlib only).
+
+    Returns output_pdf on success, or None if no valid images were provided.
     """
-    pages: list[tuple[bytes, int, int, int]] = []
+    # tuple: (encoded_stream, width, height, num_components, pdf_filter)
+    pages: list[tuple[bytes, int, int, int, str]] = []
     for p in image_paths:
         if not p.is_file():
             continue
         raw = p.read_bytes()
-        info = _parse_jpeg_info(raw)
-        if info:
-            w, h, comps = info
-            pages.append((raw, w, h, comps))
+        jinfo = _parse_jpeg_info(raw)
+        if jinfo:
+            w, h, comps = jinfo
+            pages.append((raw, w, h, comps, "/DCTDecode"))
+            continue
+        pinfo = _parse_png_to_rgb_flate(raw)
+        if pinfo:
+            zbytes, w, h, comps = pinfo
+            pages.append((zbytes, w, h, comps, "/FlateDecode"))
 
     if not pages:
         return None
 
-    # PDF object numbering:
-    # 1: Catalog
-    # 2: Pages
-    # For each page idx (0-based):
-    #   img_id     = 3 + idx * 3
-    #   content_id = 4 + idx * 3
-    #   page_id    = 5 + idx * 3
     objects: list[bytes] = []
     page_ids: list[int] = [5 + i * 3 for i in range(len(pages))]
 
@@ -71,25 +160,22 @@ def jpegs_to_pdf(image_paths: list[Path], output_pdf: Path) -> Path | None:
     kids = " ".join(f"{pid} 0 R" for pid in page_ids).encode("ascii")
     objects.append(b"<< /Type /Pages /Kids [ " + kids + b" ] /Count " + str(len(pages)).encode("ascii") + b" >>")
 
-    for idx, (raw, w, h, comps) in enumerate(pages):
+    for idx, (stream_bytes, w, h, comps, pdf_filter) in enumerate(pages):
         img_id = 3 + idx * 3
         content_id = 4 + idx * 3
-        cs = b"/DeviceGray" if comps == 1 else (b"/DeviceCMYK" if comps == 4 else b"/DeviceRGB")
+        cs = "/DeviceGray" if comps == 1 else ("/DeviceCMYK" if comps == 4 else "/DeviceRGB")
 
         img_dict = (
             f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} "
-            f"/ColorSpace {cs.decode('ascii')} /BitsPerComponent 8 "
-            f"/Filter /DCTDecode /Length {len(raw)} >>\nstream\n"
+            f"/ColorSpace {cs} /BitsPerComponent 8 "
+            f"/Filter {pdf_filter} /Length {len(stream_bytes)} >>\nstream\n"
         ).encode("ascii")
-        objects.append(img_dict + raw + b"\nendstream")
+        objects.append(img_dict + stream_bytes + b"\nendstream")
 
-        # Scale page to standard width 720pt while preserving exact slide aspect ratio
         pt_w = 720.0
         pt_h = round(pt_w * h / w, 2)
         cmd = f"q\n{pt_w:.2f} 0 0 {pt_h:.2f} 0 0 cm\n/Im0 Do\nQ\n".encode("ascii")
-        objects.append(
-            f"<< /Length {len(cmd)} >>\nstream\n".encode("ascii") + cmd + b"endstream"
-        )
+        objects.append(f"<< /Length {len(cmd)} >>\nstream\n".encode("ascii") + cmd + b"endstream")
 
         page_dict = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pt_w:.2f} {pt_h:.2f}] "
@@ -119,7 +205,11 @@ def jpegs_to_pdf(image_paths: list[Path], output_pdf: Path) -> Path | None:
     )
 
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
-    tmp = output_pdf.with_suffix(".pdf.tmp")
+    tmp = output_pdf.with_name(f".{output_pdf.name}.part")
     tmp.write_bytes(bytes(out))
     tmp.replace(output_pdf)
     return output_pdf
+
+
+# Backward-compatible alias
+jpegs_to_pdf = images_to_pdf

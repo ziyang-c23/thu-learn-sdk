@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Callable
 
 from .client import LearnClient
+from .cloud import TsinghuaCloudClient, extract_cloud_links, extract_git_links
+from .coursex import CourseXClient
 from .html_utils import sanitize_filename
 from .layout import ALL_SECTION_MARKERS, CourseLayout, ensure_course_skeleton, ensure_gitkeep, get_layout
 from .models import (
@@ -208,6 +210,10 @@ class CourseSyncer:
             course_dir = base_out / sem_folder / sanitize_filename(course_tag)
         ensure_course_skeleton(course_dir, layout)
         manifest = self._load_manifest(course_dir)
+        prev_sem = str((manifest.get("course") or {}).get("semester_id") or "")
+        is_cross_semester_merge = bool(
+            options.flat_output and prev_sem and course.semester_id and prev_sem != course.semester_id
+        )
 
         emit(
             SyncEvent(
@@ -241,7 +247,13 @@ class CourseSyncer:
                 )
             )
             course_info = self.client.get_course_info(course.id)
-            self._write_course_info(course, course_info, course_dir / layout.dir_info, layout)
+            self._write_course_info(
+                course,
+                course_info,
+                course_dir / layout.dir_info,
+                layout,
+                semester_suffix=course.semester_id if is_cross_semester_merge else "",
+            )
 
         # 2. Notices -> 01_公告/网络学堂/
         if options.include_notices:
@@ -394,33 +406,111 @@ class CourseSyncer:
                 )
 
         # 7. Auto-generate unified README.md & save manifest
-        self._write_course_readme(
-            course,
-            course_info,
-            notices,
-            files,
-            hw_details,
-            discussions,
-            course_dir,
-            layout,
-            include_yuketang=options.include_yuketang,
-            matched_ykt=matched_ykt,
-            ykt_summary=ykt_sum,
-        )
+        # 7. Optional courseX catalog enrichment -> 00_课程信息/courseX_课程档案.md
+        if options.include_coursex:
+            try:
+                CourseXClient().enrich_course_dir(course_dir, language=layout.lang)
+            except Exception as exc:
+                emit(SyncEvent(kind="warn", course_id=course.id, course_name=cname, message=f"courseX skipped: {exc}"))
+
+        # 8. Optional Tsinghua Cloud & Git repo links auto-archival from notices & assignments
+        if options.include_cloud_links:
+            self._archive_external_links(course_dir, notices, hw_details, options, layout, summary, emit)
+
+        # 9. Unified course README & portable manifest (preserve existing README on cross-semester flat merge)
+        if not (is_cross_semester_merge and (course_dir / "README.md").exists()):
+            self._write_course_readme(
+                course,
+                course_info,
+                notices,
+                files,
+                hw_details,
+                discussions,
+                course_dir,
+                layout,
+                include_yuketang=options.include_yuketang,
+                matched_ykt=matched_ykt,
+                ykt_summary=ykt_sum,
+            )
         manifest["last_synced_at"] = datetime.now().isoformat(timespec="seconds")
         manifest["language"] = layout.lang
         manifest["layout_version"] = 2
-        manifest["course"] = course.to_dict()
+        if is_cross_semester_merge:
+            extra_sems = list(manifest.get("merged_semesters") or [])
+            if course.semester_id and course.semester_id not in extra_sems:
+                extra_sems.append(course.semester_id)
+            manifest["merged_semesters"] = extra_sems
+        else:
+            manifest["course"] = course.to_dict()
         self._save_manifest(course_dir, manifest)
         ensure_gitkeep(course_dir)
 
         return course_dir
 
+    def _archive_external_links(
+        self,
+        course_dir: Path,
+        notices: list[Notice],
+        hw_details: list[HomeworkDetail],
+        options: SyncOptions,
+        layout: CourseLayout,
+        summary: SyncSummary,
+        emit: EventCallback,
+    ) -> None:
+        is_en = layout.lang == "en"
+        corpus_parts: list[str] = []
+        for n in notices:
+            corpus_parts.append(n.content_markdown or "")
+        for hd in hw_details:
+            corpus_parts.append(hd.description_markdown or "")
+        corpus = "\n".join(corpus_parts)
+
+        cloud_links = extract_cloud_links(corpus)
+        git_links = extract_git_links(corpus)
+        if cloud_links:
+            cloud_client = TsinghuaCloudClient()
+            cloud_root = course_dir / layout.dir_courseware / ("tsinghua_cloud" if is_en else "清华云盘")
+            for cl in cloud_links:
+                res = cloud_client.download_share(
+                    cl,
+                    dest_dir=cloud_root / sanitize_filename(cl.token),
+                    skip_existing=options.skip_existing,
+                    max_file_size_mb=options.max_file_size_mb,
+                )
+                summary.files_downloaded += res.files_downloaded
+                summary.files_skipped += res.files_skipped
+                summary.bytes_downloaded += res.bytes_downloaded
+                summary.errors.extend(res.errors)
+        if cloud_links or git_links:
+            ext_path = course_dir / layout.dir_courseware / ("external_links.md" if is_en else "课程外链与仓库.md")
+            lines = ["# External Links & Repositories" if is_en else "# 课程外链与代码仓库", ""]
+            if cloud_links:
+                lines.append("## Tsinghua Cloud" if is_en else "## 清华云盘分享")
+                lines.append("")
+                for cl in cloud_links:
+                    pwd_note = f" (password: `{cl.password}`)" if cl.password else ""
+                    lines.append(f"- [{cl.url}]({cl.url}){pwd_note}")
+                lines.append("")
+            if git_links:
+                lines.append("## Git Repositories" if is_en else "## 代码仓库")
+                lines.append("")
+                for gl in git_links:
+                    lines.append(f"- [{gl}]({gl})")
+                lines.append("")
+            ext_path.write_text("\n".join(lines), encoding="utf-8")
+
     # ------------------------------------------------------------------
     # Section writers
     # ------------------------------------------------------------------
 
-    def _write_course_info(self, course: Course, info: CourseInfo, out_dir: Path, layout: CourseLayout) -> None:
+    def _write_course_info(
+        self,
+        course: Course,
+        info: CourseInfo,
+        out_dir: Path,
+        layout: CourseLayout,
+        semester_suffix: str = "",
+    ) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cname = course.display_name(layout.lang)
@@ -477,7 +567,12 @@ class CourseSyncer:
         for heading, val in sections:
             if val:
                 lines.extend([f"## {heading}", "", val, ""])
-        (out_dir / layout.file_learn_info).write_text("\n".join(lines), encoding="utf-8")
+        fname = layout.file_learn_info
+        if semester_suffix:
+            stem = Path(fname).stem
+            suffix = Path(fname).suffix
+            fname = f"{stem}_{sanitize_filename(semester_suffix)}{suffix}"
+        (out_dir / fname).write_text("\n".join(lines), encoding="utf-8")
 
     def _save_notices(
         self,
