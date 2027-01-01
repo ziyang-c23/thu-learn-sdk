@@ -137,9 +137,17 @@ def build_archive_index(root_dir: str | Path, language: str = "zh") -> Path:
         if lman.exists():
             sources.append("Web Learning" if is_en else "网络学堂")
             try:
-                c = json.loads(lman.read_text(encoding="utf-8")).get("course") or {}
-                if c.get("semester_id"):
-                    sem = str(c["semester_id"])
+                ldata = json.loads(lman.read_text(encoding="utf-8"))
+                c = ldata.get("course") or {}
+                sems: list[str] = []
+                for ms in ldata.get("merged_semesters") or []:
+                    if ms and str(ms) not in sems:
+                        sems.append(str(ms))
+                if c.get("semester_id") and str(c["semester_id"]) not in sems:
+                    sems.append(str(c["semester_id"]))
+                if sems:
+                    sems.sort()
+                    sem = " + ".join(sems)
             except Exception:
                 pass
         if yman.exists():
@@ -173,9 +181,12 @@ def build_archive_index(root_dir: str | Path, language: str = "zh") -> Path:
         tot_media += cmedia
         rows.append((sem, cdir.name, cf, cb, cpdf, cmedia, cmedia_b, " + ".join(sources) or "—"))
 
-    rows.sort(key=lambda r: (r[0] == "—", r[0], -r[3]), reverse=False)
-    # Sort newest semester first
-    rows.sort(key=lambda r: ("" if r[0] == "—" else r[0]), reverse=True)
+    # Sort newest semester first (using latest semester token when merged), then largest size first
+    def _sem_sort_key(r: tuple[str, str, int, int, int, int, int, str]) -> tuple[str, int]:
+        latest = "" if r[0] == "—" else r[0].split(" + ")[-1]
+        return (latest, r[3])
+
+    rows.sort(key=_sem_sort_key, reverse=True)
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     if is_en:
