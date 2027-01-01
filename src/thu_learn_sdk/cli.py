@@ -10,6 +10,7 @@ import webbrowser
 from pathlib import Path
 
 from .client import LearnAuthError, LearnClient, LearnError
+from .export import export_anonymized_archive
 from .models import SyncEvent, SyncOptions, YuketangSyncOptions
 from .syncer import CourseSyncer
 from .verify import verify_archive
@@ -268,6 +269,32 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _cmd_export(args: argparse.Namespace) -> int:
+    try:
+        report = export_anonymized_archive(
+            args.source,
+            args.output,
+            redact_terms=args.redact or [],
+            exclude_videos=args.exclude_videos,
+            overwrite=args.overwrite,
+        )
+    except ValueError as exc:
+        print(f"错误: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        gb = report.bytes_exported / (1024 * 1024 * 1024)
+        clone_note = f", APFS 零空间克隆 {report.files_cloned} 份" if report.files_cloned else ""
+        print(f"已导出脱敏归档: {report.output_dir}")
+        print(
+            f"文件数: {report.files_copied} ({gb:.2f} GB{clone_note}) | "
+            f"跳过个人目录: {report.personal_dirs_skipped} | "
+            f"脱敏 Markdown: {report.markdown_sanitized} 份 ({report.redactions_applied} 处)"
+        )
+    return 0
+
+
 def _cmd_ui(args: argparse.Namespace, client: LearnClient) -> int:
     server = create_server(host=args.host, port=args.port, default_output_dir=args.output_dir)
     host, port = server.server_address
@@ -358,6 +385,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument("path", help="课程归档根目录或单门课程目录路径")
     p_verify.add_argument("--json", action="store_true")
 
+    p_export = sub.add_parser("export", help="导出脱敏归档副本（完整保留课件/题目/音视频，剔除个人提交与隐私信息）")
+    p_export.add_argument("source", help="源归档目录（根目录或单门课程目录，原目录不会被修改）")
+    p_export.add_argument("output", help="脱敏导出目标目录")
+    p_export.add_argument("--redact", action="append", default=[], help="自定义脱敏关键词（如姓名/用户名，可重复传入）")
+    p_export.add_argument("--exclude-videos", action="store_true", help="可选：排除 .mp4/.mp3 等音视频（默认完整保留）")
+    p_export.add_argument("--overwrite", action="store_true", help="目标目录已存在时覆盖")
+    p_export.add_argument("--json", action="store_true")
+
     p_ui = sub.add_parser("ui", help="启动本地可视化 Web UI")
     p_ui.add_argument("--host", default="127.0.0.1")
     p_ui.add_argument("--port", type=int, default=8765)
@@ -384,6 +419,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_ykt(args)
         if args.command == "verify":
             return _cmd_verify(args)
+        if args.command == "export":
+            return _cmd_export(args)
         if args.command == "ui":
             return _cmd_ui(args, client)
         return 2

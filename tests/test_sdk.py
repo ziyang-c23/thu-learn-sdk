@@ -694,6 +694,56 @@ class TestVerifyAndCli(unittest.TestCase):
             self.assertEqual(cx.name_en, "Linear Algebra")
             self.assertEqual(cx.course_number, "10421324")
 
+    def test_anonymized_export_preserves_videos_and_redacts_pii(self) -> None:
+        from thu_learn_sdk.export import export_anonymized_archive
+        from thu_learn_sdk.layout import ensure_course_skeleton, get_layout
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "lessons"
+            cdir = src / "线性代数_10421324"
+            ensure_course_skeleton(cdir, get_layout("zh"))
+            # Courseware & lecture video (must be preserved by default!)
+            (cdir / "02_课件与资料" / "lec1.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+            (cdir / "04_回放与视频" / "lec1.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42video")
+            # Homework prompt (keep), my_submission & feedback (must be excluded)
+            hw_dir = cdir / "03_作业与测验" / "网络学堂" / "01_HW1"
+            (hw_dir / "题目附件").mkdir(parents=True)
+            (hw_dir / "题目附件" / "hw1.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+            (hw_dir / "我的提交").mkdir(parents=True)
+            (hw_dir / "我的提交" / "2023019999_张三_hw1.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+            (hw_dir / "答案与批改").mkdir(parents=True)
+            (hw_dir / "答案与批改" / "graded.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+            (hw_dir / "作业详情.md").write_text(
+                "# HW1\n\n| 项目 | 内容 |\n|---|---|\n| 状态 | 已批改 |\n| 提交时间 | 2026-03-01 12:00 |\n| 成绩 / 等级 | 98 |\n\n"
+                "## 作业说明\n请完成第 1 章习题，学号 2023019999 邮箱 zhangs23@mails.tsinghua.edu.cn 姓名 张三 课号 10421324。\n\n"
+                "## 我的提交\n见附件\n\n## 教师评语\n做得很好\n",
+                encoding="utf-8",
+            )
+            (cdir / ".thu_learn_manifest.json").write_text('{"downloads":{}}', encoding="utf-8")
+
+            dst = root / "lessons_public"
+            rep = export_anonymized_archive(src, dst, redact_terms=["张三"])
+            out_c = dst / "线性代数_10421324"
+
+            # Courseware, prompts, AND lecture video are preserved intact
+            self.assertTrue((out_c / "02_课件与资料" / "lec1.pdf").exists())
+            self.assertTrue((out_c / "04_回放与视频" / "lec1.mp4").exists())
+            self.assertTrue((out_c / "03_作业与测验" / "网络学堂" / "01_HW1" / "题目附件" / "hw1.pdf").exists())
+            # Personal submission, grading, and sync manifest are stripped
+            self.assertFalse((out_c / "03_作业与测验" / "网络学堂" / "01_HW1" / "我的提交").exists())
+            self.assertFalse((out_c / "03_作业与测验" / "网络学堂" / "01_HW1" / "答案与批改").exists())
+            self.assertFalse((out_c / ".thu_learn_manifest.json").exists())
+            self.assertEqual(rep.personal_dirs_skipped, 2)
+
+            hw_md = (out_c / "03_作业与测验" / "网络学堂" / "01_HW1" / "作业详情.md").read_text(encoding="utf-8")
+            self.assertIn("10421324", hw_md)  # 8-digit course code preserved
+            self.assertNotIn("2023019999", hw_md)
+            self.assertNotIn("zhangs23@mails.tsinghua.edu.cn", hw_md)
+            self.assertNotIn("张三", hw_md)
+            self.assertNotIn("98", hw_md)
+            self.assertNotIn("做得很好", hw_md)
+
 
 if __name__ == "__main__":
     unittest.main()

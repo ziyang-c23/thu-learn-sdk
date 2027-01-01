@@ -1078,9 +1078,9 @@
 
           <article class="card tint span-5 reveal">
             <div>
-              <div class="card-kicker" data-i18n="b6_k">双语 &amp; 隐私安全</div>
-              <h3 data-i18n="b6_t">zh / en 双语与 0600 本地会话</h3>
-              <p data-i18n="b6_d">一键切换中/英文目录名与元数据文档，支持从 Orca 浏览器或 cURL 安全导入 Cookie，会话仅存本机 0600 权限文件，绝不保存明文密码。</p>
+              <div class="card-kicker" data-i18n="b6_k">隐私 &amp; 脱敏分享</div>
+              <h3 data-i18n="b6_t">0600 本地会话与一键脱敏导出</h3>
+              <p data-i18n="b6_d">支持 zh / en 双语归档与 0600 权限本地会话；内置 thu-learn export 一键脱敏导出副本，完整保留课件、题目与课堂音视频，仅剔除个人提交、批改分数与学号邮箱。</p>
             </div>
           </article>
         </div>
@@ -1122,7 +1122,7 @@
         <div class="section-head center reveal">
           <div class="eyebrow" data-i18n="cli_eyebrow">交互式命令构建</div>
           <h2 data-i18n="cli_title">极简命令，一条直达。</h2>
-          <p data-i18n="cli_sub">拒绝碎片化子命令——只保留同步、雨课堂、全库体检与 Studio UI 四个核心入口，其余全部自动完成。</p>
+          <p data-i18n="cli_sub">拒绝碎片化子命令——只保留同步、雨课堂、全库体检、脱敏导出与 Studio UI 五个核心入口，其余全部自动完成。</p>
         </div>
 
         <div class="cli-box reveal">
@@ -1130,6 +1130,7 @@
             <button class="cli-tab active" type="button" data-mode="sync" data-i18n="tab_sync">联合同步</button>
             <button class="cli-tab" type="button" data-mode="ykt" data-i18n="tab_ykt">荷塘雨课堂</button>
             <button class="cli-tab" type="button" data-mode="verify" data-i18n="tab_verify">全库体检</button>
+            <button class="cli-tab" type="button" data-mode="export" data-i18n="tab_export">脱敏导出</button>
             <button class="cli-tab" type="button" data-mode="sdk">Python SDK</button>
           </div>
           <div class="cli-flags" id="cliFlags"></div>
@@ -1320,12 +1321,12 @@
         b4_old: "learn2018 · 2025秋-线性代数-02 · courseX",
         b4_new: "→ 线性代数_10421324/ · 00–05 统一归档 + .gitkeep ✓",
         b5_k: "可信归档", b5_t: "一键全库完整性体检", b5_d: "内置 thu-learn verify 命令，逐文件检查全部 PDF 头部与 %%EOF 尾标、ZIP/PPTX/DOCX 压缩结构、MP4/MP3 媒体头、残留 .part 临时文件与目录规范。",
-        b6_k: "双语 &amp; 隐私安全", b6_t: "zh / en 双语与 0600 本地会话", b6_d: "一键切换中/英文目录名与元数据文档，支持从 Orca 浏览器或 cURL 安全导入 Cookie，会话仅存本机 0600 权限文件，绝不保存明文密码。",
+        b6_k: "隐私 &amp; 脱敏分享", b6_t: "0600 本地会话与一键脱敏导出", b6_d: "支持 zh / en 双语归档与 0600 权限本地会话；内置 thu-learn export 一键脱敏导出副本，完整保留课件、题目与课堂音视频，仅剔除个人提交、批改分数与学号邮箱。",
         arch_eyebrow: "统一职能架构", arch_title: "六大一级目录，彻底告别套娃。",
         arch_sub: "无论单拉网络学堂、单拉荷塘雨课堂，还是双平台合并归档，每门课都严格共享同一套 00–05 结构，内部按来源清晰分流。",
         cli_eyebrow: "交互式命令构建", cli_title: "极简命令，一条直达。",
-        cli_sub: "拒绝碎片化子命令——只保留同步、雨课堂、全库体检与 Studio UI 四个核心入口，其余全部自动完成。",
-        tab_sync: "联合同步", tab_ykt: "荷塘雨课堂", tab_verify: "全库体检",
+        cli_sub: "拒绝碎片化子命令——只保留同步、雨课堂、全库体检、脱敏导出与 Studio UI 五个核心入口，其余全部自动完成。",
+        tab_sync: "联合同步", tab_ykt: "荷塘雨课堂", tab_verify: "全库体检", tab_export: "脱敏导出",
         btn_copy: "复制", btn_copied: "已复制",
         qs_eyebrow: "三步上手", qs_title: "一分钟开始归档。",
         res_eyebrow: "延伸参考", res_title: "清华公开课程资料库导航。",
@@ -1381,12 +1382,12 @@
         b4_old: "learn2018 · 2025Fall-LinearAlgebra-02 · courseX",
         b4_new: "→ Linear Algebra_10421324/ · Unified 00–05 + .gitkeep ✓",
         b5_k: "Verified Archives", b5_t: "One-command integrity audit", b5_d: "Run thu-learn verify to validate every PDF header/EOF, ZIP/Office archive, MP4/MP3 media signature, leftover .part files, and 00–05 layout compliance.",
-        b6_k: "Bilingual &amp; Private", b6_t: "zh / en layouts & 0600 local sessions", b6_d: "Switch seamlessly between Chinese and English directory structures. Sessions are stored locally with 0600 permissions; plaintext passwords are never saved.",
+        b6_k: "Privacy &amp; Safe Sharing", b6_t: "0600 sessions &amp; anonymized export", b6_d: "Supports zh/en layouts and 0600 local sessions. Built-in thu-learn export creates shareable copies keeping all slides, prompts, and videos while stripping personal submissions, grades, and student IDs.",
         arch_eyebrow: "Unified Architecture", arch_title: "Six top-level folders. Zero nested clutter.",
         arch_sub: "Whether syncing Web Learning, Rain Classroom, or both together, every course shares one flat 00–05 functional tree with clean source separation inside.",
         cli_eyebrow: "Interactive Builder", cli_title: "Minimal commands. Zero fragmentation.",
-        cli_sub: "Four focused entry points — sync, ykt, verify, and ui — while PDF compilation, transcripts, and .gitkeep happen automatically.",
-        tab_sync: "Unified Sync", tab_ykt: "Rain Classroom", tab_verify: "Verify Archive",
+        cli_sub: "Five focused entry points — sync, ykt, verify, export, and ui — while PDF compilation, transcripts, and .gitkeep happen automatically.",
+        tab_sync: "Unified Sync", tab_ykt: "Rain Classroom", tab_verify: "Verify Archive", tab_export: "Anonymized Export",
         btn_copy: "Copy", btn_copied: "Copied",
         qs_eyebrow: "Three Steps", qs_title: "Archive your semester in a minute.",
         res_eyebrow: "References", res_title: "Tsinghua open course material hubs.",
@@ -1623,6 +1624,14 @@ thu-learn verify ~/Downloads/lessons
 
 # ${pageLang === "zh" ? "输出 JSON 报告以便 CI 或脚本解析" : "Emit machine-readable JSON report"}
 thu-learn verify ~/Downloads/lessons --json`;
+      } else if (cliMode === "export") {
+        out.textContent =
+`# ${pageLang === "zh" ? "导出脱敏副本（完整保留课件、题目与音视频，仅剔除个人提交/批改并脱敏学号/邮箱/成绩）" : "Export an anonymized copy (keeps all slides, prompts & videos; strips personal submissions, grades & PII)"}
+thu-learn export ~/Downloads/lessons ~/Downloads/lessons-public \\
+  --redact 你的姓名
+
+# ${pageLang === "zh" ? "仅在需要轻量 Git 共享包时，可选排除音视频" : "Optionally omit videos only when building a lightweight Git share"}
+thu-learn export ~/Downloads/lessons ~/Downloads/lessons-lite --exclude-videos`;
       } else {
         out.textContent =
 `from thu_learn_sdk import CourseSyncer, LearnClient, SyncOptions, verify_archive

@@ -66,6 +66,9 @@ thu-learn ykt sync -s 2025-2026-1 -c 机器学习 -o ~/Downloads/lessons --flat 
 # 5. 一键全库完整性体检（校验 PDF / ZIP / Office / MP4 / MP3、.part 残留与 00-05 结构）
 thu-learn verify ~/Downloads/lessons
 thu-learn verify ~/Downloads/lessons --json
+
+# 6. 脱敏导出（完整保留课件、题目与音视频，仅剔除个人提交/批改并脱敏学号/邮箱/成绩/自定义词）
+thu-learn export ~/Downloads/lessons ~/Downloads/lessons-public --redact 你的姓名
 ```
 
 ### 3. 作为 Python SDK 调用
