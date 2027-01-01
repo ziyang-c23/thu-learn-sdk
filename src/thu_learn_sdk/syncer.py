@@ -765,13 +765,16 @@ class CourseSyncer:
                 )
 
             try:
-                saved_path, size_written = self.client.download_file(
-                    cf.download_url,
-                    dest_dir=cat_dir,
-                    preferred_filename=None,
-                    progress_cb=_progress,
-                    expected_size=cf.size_bytes,
-                )
+                dl_kwargs: dict[str, Any] = {
+                    "dest_dir": cat_dir,
+                    "preferred_filename": None,
+                    "progress_cb": _progress,
+                    "expected_size": cf.size_bytes,
+                }
+                if isinstance(self.client, LearnClient):
+                    dl_kwargs["avoid_overwrite"] = True
+                    dl_kwargs["fallback_stem"] = cf.title
+                saved_path, size_written = self.client.download_file(cf.download_url, **dl_kwargs)
                 dl_records[key] = {
                     "path": self._to_manifest_path(course_dir, saved_path),
                     "size": size_written,

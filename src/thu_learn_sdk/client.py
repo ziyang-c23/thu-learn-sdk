@@ -646,6 +646,8 @@ class LearnClient:
         progress_cb: Callable[[int, int], None] | None = None,
         expected_size: int = 0,
         max_retries: int = 5,
+        avoid_overwrite: bool = False,
+        fallback_stem: str = "",
     ) -> tuple[Path, int]:
         """Stream a file to dest_dir with HTTP Range resume, Content-Length verification, and retries.
 
@@ -697,6 +699,21 @@ class LearnClient:
 
                     safe_name = sanitize_filename(filename)
                     target = dest_dir / safe_name
+                    if avoid_overwrite and target.exists():
+                        stem = target.stem
+                        ext = target.suffix
+                        fb = sanitize_filename(fallback_stem, fallback="")
+                        if fb and ext and fb.lower().endswith(ext.lower()):
+                            fb = fb[: -len(ext)]
+                        if fb and fb != stem and not (dest_dir / f"{fb}{ext}").exists():
+                            target = dest_dir / f"{fb}{ext}"
+                        else:
+                            n = 2
+                            base = fb or stem
+                            while (dest_dir / f"{base}_{n}{ext}").exists():
+                                n += 1
+                            target = dest_dir / f"{base}_{n}{ext}"
+                        safe_name = target.name
                     tmp = target.with_name(f".{target.name}.part")
                     known_tmp = tmp
 
