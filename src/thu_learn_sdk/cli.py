@@ -150,7 +150,7 @@ def _cmd_ykt(args: argparse.Namespace) -> int:
             return 0
         for c in courses:
             sem = c.semester_id or str(c.term or "—")
-            print(f"{c.classroom_id:10s}  [{sem:11s}]  {c.course_name} ({c.classroom_name})  教师:{c.teacher_name}")
+            print(f"{c.classroom_id:10s}  [{sem:11s}]  {c.display_name} ({c.classroom_name})  教师:{c.teacher_name}")
         return 0
 
     if args.ykt_command == "sync":
@@ -162,7 +162,8 @@ def _cmd_ykt(args: argparse.Namespace) -> int:
                 c
                 for c in courses
                 if any(
-                    k in c.course_name.lower()
+                    k in c.display_name.lower()
+                    or k in c.course_name.lower()
                     or k in c.classroom_name.lower()
                     or k in c.classroom_id.lower()
                     or k in c.teacher_name.lower()

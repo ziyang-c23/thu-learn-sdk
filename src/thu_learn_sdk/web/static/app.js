@@ -201,6 +201,7 @@
     const filtered = state.yktCourses.filter((c) => {
       if (!q) return true;
       return (
+        (c.display_name || "").toLowerCase().includes(q) ||
         (c.course_name || "").toLowerCase().includes(q) ||
         (c.classroom_name || "").toLowerCase().includes(q) ||
         (c.teacher_name || "").toLowerCase().includes(q) ||
@@ -224,7 +225,7 @@
             <div class="course-top">
               <input type="checkbox" class="ykt-cb" data-id="${escapeHtml(c.classroom_id)}" ${checked ? "checked" : ""} />
               <div>
-                <div class="course-name">${escapeHtml(c.course_name)}</div>
+                <div class="course-name">${escapeHtml(c.display_name || c.course_name)}</div>
                 <div class="course-code">${escapeHtml(c.classroom_name || c.classroom_id)} · ${escapeHtml(c.teacher_name || "未知教师")}</div>
               </div>
             </div>

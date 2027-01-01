@@ -663,25 +663,28 @@ class YuketangClient:
         if not classrooms:
             return None
         target_name = (learn_course.name or "").strip().lower()
-        target_term = semester_to_ykt_term(learn_course.semester_id)
+        target_sem = (learn_course.semester_id or "").strip()
+        target_term = semester_to_ykt_term(target_sem)
         target_idx = (learn_course.course_index or "").strip()
         target_teacher = (learn_course.teacher_name or "").strip()
 
         scored: list[tuple[int, YuketangCourse]] = []
         for yc in classrooms:
+            y_dname = (yc.display_name or "").strip().lower()
             y_cname = (yc.course_name or "").strip().lower()
             y_bname = (yc.classroom_name or "").strip().lower()
             score = 0
-            if target_name and y_cname == target_name:
+            if target_name and (y_dname == target_name or y_cname == target_name):
                 score += 100
-            elif target_name and (target_name in y_cname or target_name in y_bname):
+            elif target_name and (target_name in y_dname or target_name in y_cname or target_name in y_bname):
                 score += 60
             else:
                 continue
 
-            if target_term and yc.term == target_term:
+            yc_sem = yc.semester_id
+            if (target_term and yc.term == target_term) or (target_sem and yc_sem == target_sem):
                 score += 50
-            elif target_term and yc.term and yc.term != target_term:
+            elif (target_term and yc.term and yc.term != target_term) or (target_sem and yc_sem and yc_sem != target_sem):
                 score -= 30
 
             if target_idx and (y_bname.endswith(f"-{target_idx}") or f"-{target_idx}-" in y_bname):
@@ -739,7 +742,7 @@ class YuketangSyncer:
         for idx, yc in enumerate(classrooms):
             prog_base = idx / total
             prog_span = 1.0 / total
-            tag = sanitize_filename(f"{yc.course_name}_{yc.classroom_id}")
+            tag = sanitize_filename(f"{yc.display_name}_{yc.classroom_id}")
             if options.flat_output:
                 target_dir = base_out / tag
             else:
@@ -837,11 +840,11 @@ class YuketangSyncer:
             SyncEvent(
                 kind="step",
                 course_id=classroom.classroom_id,
-                course_name=classroom.course_name,
+                course_name=classroom.display_name,
                 message=(
-                    f"Fetching Rain Classroom activity log for {classroom.course_name} ({classroom.classroom_id})..."
+                    f"Fetching Rain Classroom activity log for {classroom.display_name} ({classroom.classroom_id})..."
                     if is_en
-                    else f"拉取雨课堂学习日志：{classroom.course_name}（{classroom.classroom_id}）..."
+                    else f"拉取雨课堂学习日志：{classroom.display_name}（{classroom.classroom_id}）..."
                 ),
                 progress=prog_base + prog_span * 0.05,
             )
@@ -1462,15 +1465,17 @@ class YuketangSyncer:
     ) -> None:
         is_en = layout.lang == "en"
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        title = classroom.display_name
         if is_en:
             info_lines = [
-                f"# {classroom.course_name} — Rain Classroom Info",
+                f"# {title} — Rain Classroom Info",
                 "",
                 f"> Synced at: {now_str} · Source: `pro.yuketang.cn`",
                 "",
                 "| Field | Value |",
                 "|---|---|",
-                f"| Course Name | {classroom.course_name} |",
+                f"| Course Name | {title} |",
+                f"| Series / Program | {classroom.course_name or '—'} |",
                 f"| Classroom Name | {classroom.classroom_name or '—'} |",
                 f"| Classroom ID | `{classroom.classroom_id}` |",
                 f"| Course ID | `{classroom.course_id}` |",
@@ -1482,13 +1487,14 @@ class YuketangSyncer:
             ]
         else:
             info_lines = [
-                f"# {classroom.course_name} — 荷塘雨课堂班级信息",
+                f"# {title} — 荷塘雨课堂班级信息",
                 "",
                 f"> 同步时间：{now_str} · 来源：`pro.yuketang.cn`",
                 "",
                 "| 项目 | 内容 |",
                 "|---|---|",
-                f"| 课程名称 | {classroom.course_name} |",
+                f"| 课程名称 | {title} |",
+                f"| 所属项目/系列 | {classroom.course_name or '—'} |",
                 f"| 班级名称 | {classroom.classroom_name or '—'} |",
                 f"| 班级 ID | `{classroom.classroom_id}` |",
                 f"| 课程 ID | `{classroom.course_id}` |",
@@ -1533,9 +1539,10 @@ class YuketangSyncer:
         layout: CourseLayout,
     ) -> None:
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        title = classroom.display_name
         if layout.lang == "en":
             lines = [
-                f"# {classroom.course_name} (Rain Classroom `{classroom.classroom_id}`)",
+                f"# {title} (Rain Classroom `{classroom.classroom_id}`)",
                 "",
                 f"> Classroom: `{classroom.classroom_name or classroom.classroom_id}` · Instructor: {classroom.teacher_name or '—'} · Synced at: {now_str}",
                 "",
@@ -1553,7 +1560,7 @@ class YuketangSyncer:
             ]
         else:
             lines = [
-                f"# {classroom.course_name}（荷塘雨课堂 `{classroom.classroom_id}`）",
+                f"# {title}（荷塘雨课堂 `{classroom.classroom_id}`）",
                 "",
                 f"> 班级：`{classroom.classroom_name or classroom.classroom_id}` · 教师：{classroom.teacher_name or '—'} · 同步时间：{now_str}",
                 "",

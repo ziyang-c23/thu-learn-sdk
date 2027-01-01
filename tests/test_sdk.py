@@ -468,6 +468,36 @@ class TestYuketangAndPdf(unittest.TestCase):
         assert matched is not None
         self.assertEqual(matched.classroom_id, "3204824")
 
+        # Weiyang Plan umbrella course should resolve to real course name & inferred semester
+        wy = YuketangCourse(
+            classroom_id="3180782",
+            course_id="1379364",
+            course_name="2026春季未央计划",
+            classroom_name="未央.数据结构与算法",
+            teacher_name="韩文弢",
+            term=0,
+        )
+        self.assertEqual(wy.display_name, "数据结构与算法")
+        self.assertEqual(wy.semester_id, "2025-2026-2")
+        wy_old = YuketangCourse(
+            classroom_id="3125450",
+            course_id="1374420",
+            course_name="2024春未央计划",
+            classroom_name="未央·数据与算法(2024春)",
+            teacher_name="冯伟",
+            term=0,
+        )
+        self.assertEqual(wy_old.display_name, "数据与算法")
+        self.assertEqual(wy_old.semester_id, "2023-2024-2")
+        learn_dsa = Course(
+            id="2025-2026-2-dsa",
+            name="数据结构与算法",
+            course_number="30240184",
+            teacher_name="韩文弢",
+            semester_id="2025-2026-2",
+        )
+        self.assertEqual(YuketangClient.match_classroom(learn_dsa, [wy]).classroom_id, "3180782")  # type: ignore[union-attr]
+
     def test_yuketang_syncer_builds_complete_tree_and_pdf(self) -> None:
         jpeg = self._minimal_jpeg_bytes()
 

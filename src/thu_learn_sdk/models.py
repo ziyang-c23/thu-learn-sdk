@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -254,15 +255,40 @@ class YuketangCourse:
     student_count: int = 0
 
     @property
+    def display_name(self) -> str:
+        """Return the real course name (stripping umbrella prefixes like '未央计划' / '未央.')."""
+        cname = (self.course_name or "").strip()
+        bname = (self.classroom_name or "").strip()
+        if ("未央计划" in cname or re.match(r"^未央[.·\-_\s]", bname)) and bname:
+            cleaned = re.sub(r"^未央[.·\-_\s]+", "", bname).strip()
+            cleaned = re.sub(r"[（(]\s*\d{4}\s*[春夏秋冬]季?[）)]$", "", cleaned).strip()
+            if cleaned:
+                return cleaned
+        return cname or bname
+
+    @property
     def semester_id(self) -> str:
         if self.term >= 200000:
             year = self.term // 100
             num = self.term % 100
             return f"{year}-{year + 1}-{num}"
+        # Fallback: infer Tsinghua academic semester from course/classroom title (e.g. '2026春季未央计划' -> '2025-2026-2')
+        text = f"{self.course_name} {self.classroom_name}"
+        m = re.search(r"(20\d{2})\s*年?\s*([春夏秋])", text)
+        if m:
+            yr = int(m.group(1))
+            season = m.group(2)
+            if season == "秋":
+                return f"{yr}-{yr + 1}-1"
+            if season == "春":
+                return f"{yr - 1}-{yr}-2"
+            if season == "夏":
+                return f"{yr - 1}-{yr}-3"
         return ""
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        d["display_name"] = self.display_name
         d["semester_id"] = self.semester_id
         return d
 
