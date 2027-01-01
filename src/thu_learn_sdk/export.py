@@ -18,10 +18,11 @@ from typing import Any, Iterable
 
 from .layout import ensure_gitkeep
 
-# Personal submission/grading directories excluded from anonymized exports
+# Personal submission/grading/project directories excluded from anonymized exports
 _PERSONAL_DIRS = {
     "我的提交",
     "答案与批改",
+    "我的作业与项目",
     "my_submission",
     "feedback",
 }
